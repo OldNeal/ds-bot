@@ -14,7 +14,7 @@ Or with uv:
 uv add clientele
 ```
 
-API VERSION: 0.11.x
+API VERSION: 0.12.x
 OPENAPI VERSION: 3.1.0
 CLIENTELE VERSION: 2.3.0
 

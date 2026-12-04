@@ -1,5 +1,10 @@
-from app.ds.view.base import BaseView
-from app.service.base import BaseService
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from app.service.base import BaseService
+
 
 class BaseIKB:
     def __init__(self, service_cls: type[BaseService], ds_id: int):

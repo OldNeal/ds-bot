@@ -23,16 +23,9 @@ async def redis_ping(logged: bool = False):
                     return result
             except Exception as e:
                 raise RedisError(error=str(e))
-            
-class BaseHashs:
-    pass
+
 
 class BaseStore:
-    hashs_cls = BaseHashs
-    hashs: type[BaseHashs]
-
     def __init__(self, client: Redis, **kwargs):
         self.client = client
         self.kwargs = kwargs
-
-        self.hashs = self.hashs_cls

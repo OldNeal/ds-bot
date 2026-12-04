@@ -25,23 +25,37 @@ class BaseService:
                  guild: Guild | None = None,
                  botlog: BotLogger = global_botlog,
                  add_logic_kwargs: dict = {},
+                 *,
+                 user_id: int | None = None,
                  **kwargs):
         self.user = user
         self.botlog = botlog
         self.kwargs = kwargs
+        self.kwargs.setdefault('request_id', uuid.uuid4().hex)
         self.guild = guild
         self.ds_id = self.user.id
         self.add_logic_kwargs = add_logic_kwargs
 
         self.logic = self.logic_class(
             ds_id=self.ds_id,
+            user_id=user_id,
             **self.logic_kwargs
         )
         self.logger = self.logger_bind()
         self.add_ikb()
 
+    @classmethod
+    async def from_discord(cls, user: Member | User, guild: Guild | None):
+        request_id = uuid.uuid4().hex
+        logic = cls.logic_class(ds_id=user.id, request_id=request_id)
+        user_id = await logic.register_discord(user, guild, request_id=request_id)
+        return cls(user, guild, user_id=user_id, request_id=request_id)
+
     def add_ikb(self):
         pass
+
+    def response_ephemeral(self, requested: bool = True) -> bool:
+        return requested and self.logic.client.use_discord_ephemeral_message
 
     @property
     def logic_kwargs(self):
@@ -55,7 +69,7 @@ class BaseService:
 
     @property
     def request_id(self):
-        return self.kwargs.get('request_id', uuid.uuid4().hex)
+        return self.kwargs['request_id']
    
     @property
     def is_admin(self):

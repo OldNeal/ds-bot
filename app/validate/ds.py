@@ -9,5 +9,3 @@ class Answer(BaseValidate):
     view: View | None = None
     delete_after: float | None = None
     ephemeral: bool = False
-
-

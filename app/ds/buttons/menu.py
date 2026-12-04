@@ -1,0 +1,9 @@
+from app.ds.buttons.base import BaseIKB
+from app.ds.view.menu import MenuView
+
+
+class MenuIKB(BaseIKB):
+    def menu(self, *, delete_on_open: bool) -> MenuView:
+        return MenuView(
+            service_cls=self.service_cls, ds_id=self.ds_id, delete_on_open=delete_on_open,
+        )

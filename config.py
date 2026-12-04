@@ -1,9 +1,10 @@
-import os, redis.asyncio as redis
+import os
 from discord import Intents
-from discord.ext import commands
 from dotenv import load_dotenv
 from pathlib import Path
+from urllib.parse import urljoin
 from discord import Bot
+from app.ds.context import DiscordBot
 
 load_dotenv(Path(__file__).parent / '.env')
 
@@ -16,6 +17,9 @@ class Settings:
 
     admins = [int(x) for x in os.getenv('admins').split(',')]
     owner = int(os.getenv('owner'))
+    item_admin_user_ids = frozenset(
+        int(value) for value in os.getenv('item_admin_user_ids', '').split(',') if value.strip()
+    )
 
     _use_proxy = os.getenv('use_proxy', 'f')
     proxy_url = os.getenv('proxy_url')
@@ -25,11 +29,14 @@ class Settings:
     state_ttl = int(os.getenv('state_ttl', 60*60*24))
     data_ttl = int(os.getenv('data_ttl', 60*60*24))
 
-    redis_host = os.getenv('redis_host', 'localhost')
+    redis_host = os.getenv('redis_host', '127.0.0.1')
     redis_port = int(os.getenv('redis_port', 6379))
     redis_password = os.getenv('redis_password')
 
-    docs_url = os.getenv('docs_url')
+    docs_url = os.getenv('docs_url') or 'https://oldneal.github.io/docs/'
+    news_url = os.getenv('news_url') or 'https://t.me/oldneal'
+    privacy_url = urljoin(docs_url.rstrip('/') + '/', os.getenv('privacy_url') or 'documents/privacy/')
+    terms_url = urljoin(docs_url.rstrip('/') + '/', os.getenv('terms_url') or 'documents/terms/')
 
     log_files_path = os.getenv('log_files_path', 'logs/')
 
@@ -65,9 +72,9 @@ settings = Settings()
 intents = Intents.default()
 intents.message_content = True  # Критически важно!
 
-bot = commands.Bot(
-    command_prefix=['!'], 
-    intents=intents, 
+bot = DiscordBot(
+    command_prefix=['!'],
+    intents=intents,
     default_member_permissions=None,
     proxy=settings.proxy_url if settings.use_proxy else None
     )

@@ -4,7 +4,7 @@ Use it as a space to store configuration and constants.
 """
 
 from pydantic import Field
-from clientele import api as clientele_api 
+from clientele import api as clientele_api
 from config import settings
 
 class Config(clientele_api.BaseConfig):
@@ -29,7 +29,7 @@ class Config(clientele_api.BaseConfig):
     """
 
     base_url: str = settings.core_url
-    headers: dict[str, str] = Field(default_factory=dict)
+    headers: dict[str, str] = Field(default_factory=lambda: {'platform': 'discord'})
     timeout: float | None = 5.0
     follow_redirects: bool = False
     verify: bool | str = True

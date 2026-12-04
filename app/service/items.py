@@ -1,0 +1,170 @@
+from dataclasses import dataclass
+from math import ceil
+
+from app.core.schemas import AnswerUserBody, ItemInfo
+from app.ds.buttons.items import ItemIKB
+from app.ds.text.items import ItemText
+from app.exception.base import CoreError, PermissionError
+from app.logic.items import ItemLogic
+from app.service.main import BotService
+from app.validate.ds import Answer
+
+PAGE_SIZE = 10
+MAX_ITEM_VALUE = 2_147_483_647
+
+
+@dataclass(frozen=True)
+class ItemRequest:
+    action: str
+    item_id: int
+    quantity: int
+    recipient_id: int
+    source: str
+
+
+@dataclass(frozen=True)
+class ItemPreview:
+    item: ItemInfo
+    recipient: AnswerUserBody
+    available: int
+
+
+class ItemService(BotService):
+    logic_class: type[ItemLogic] = ItemLogic
+    logic: ItemLogic
+    text: type[ItemText] = ItemText
+    ikb_cls = ItemIKB
+    IKB: ItemIKB
+
+    def actor_id(self):
+        if self.logic.user_id is None:
+            raise CoreError('Не удалось определить аккаунт OldNeal')
+        return self.logic.user_id
+
+    async def can_manage(self):
+        return self.actor_id() in self.settings.item_admin_user_ids
+
+    async def check_action(self, action: str):
+        if action != 'transfer' and not await self.can_manage():
+            raise PermissionError()
+
+    async def recipient_id(self, member=None, discord_id=None, oldneal_id=None):
+        if member is not None or discord_id:
+            value = member.id if member is not None else parse_number(discord_id, 2**64 - 1)
+            user_id = await self.logic.store.user.get_user_id_by_ds_id(value)
+            account = await self.logic.account(user_id) if user_id else None
+            if account is None or account.discord is None or account.discord.ds_id != value:
+                raise CoreError('У пользователя Discord нет привязанного аккаунта OldNeal')
+            return user_id
+        if oldneal_id:
+            return parse_number(oldneal_id, MAX_ITEM_VALUE)
+        return None
+
+    async def preview(self, request: ItemRequest):
+        await self.check_action(request.action)
+        actor_id = self.actor_id()
+        if request.action == 'transfer' and request.recipient_id == actor_id:
+            raise CoreError('Нельзя передать предмет себе')
+        recipient = await self.logic.account(request.recipient_id)
+        if recipient is None:
+            raise CoreError('Аккаунт получателя не найден')
+        item = await self.logic.item(request.item_id, 'items')
+        owner = actor_id if request.action == 'transfer' else recipient.user_id
+        if owner == actor_id:
+            owned = await self.logic.item(request.item_id, 'inventory')
+            available = owned.quantity or 0
+        else:
+            inventory = await self.logic.items('inventory', None, owner)
+            available = next((entry.quantity or 0 for entry in inventory.items
+                              if entry.item_id == request.item_id), 0)
+        return ItemPreview(item, recipient, available)
+    async def show_list(
+        self, source: str, page: int = 0, *, query: str = '', transfer: bool = False,
+        notice: str | None = None, profile=None,
+    ) -> Answer:
+        self.actor_id()
+        if query:
+            data = await self.logic.items(source, None)
+            value = query.casefold()
+            matches = [item for item in data.items if
+                       value in item.name.casefold() or value in item.tag.casefold() or value == str(item.item_id)]
+            pages = ceil(len(matches) / PAGE_SIZE)
+            page = min(page, max(0, pages - 1))
+            items = matches[page * PAGE_SIZE:(page + 1) * PAGE_SIZE]
+        else:
+            try:
+                data = await self.logic.items(source, page)
+            except CoreError as error:
+                if not page or error.code != 475:
+                    raise
+                data = await self.logic.items(source, 0)
+            pages = data.page.max if data.page else int(bool(data.items))
+            page = data.page.number if data.page else 0
+            if page and page >= pages:
+                return await self.show_list(
+                    source, max(0, pages - 1), transfer=transfer, notice=notice, profile=profile,
+                )
+            items = data.items
+        return Answer(
+            content=notice,
+            embed=self.text.item_list(items, inventory=source == 'inventory', transfer=transfer),
+            view=self.IKB.item_list(
+                source=source, page=page, pages=pages, items=items,
+                query=query, transfer=transfer, profile=profile,
+            ),
+            ephemeral=True,
+        )
+
+    async def show_card(
+        self, source: str, item_id: int, page: int, query: str, profile=None,
+    ) -> Answer:
+        item = await self.logic.item(item_id, source)
+        return Answer(
+            embed=self.text.card(item, inventory=source == 'inventory'),
+            view=self.IKB.card(
+                source=source, item=item, page=page, query=query,
+                admin=await self.can_manage(), profile=profile,
+            ),
+            ephemeral=True,
+        )
+
+    async def prepare_transfer(self, item_id: int, quantity: str, discord_id: str, oldneal_id: str) -> Answer:
+        if not (discord_id or oldneal_id) or (discord_id and oldneal_id):
+            raise CoreError('Укажите только один ID получателя')
+        amount = parse_number(quantity, MAX_ITEM_VALUE)
+        recipient = await self.recipient_id(discord_id=discord_id, oldneal_id=oldneal_id)
+        return await self.start_action('transfer', item_id, 'inventory', quantity=amount, recipient=recipient)
+
+    async def start_action(self, action, item_id, source, *, quantity=None, recipient=None):
+        await self.check_action(action)
+        if quantity is None or recipient is None:
+            return Answer(
+                content=self.text.action(action, item_id),
+                ephemeral=True,
+                view=self.IKB.action(
+                    action=action, item_id=item_id, source=source,
+                    quantity=quantity, recipient=recipient,
+                ),
+            )
+        request = ItemRequest(action, item_id, quantity, recipient, source)
+        return await self.preview_action(request)
+
+    async def preview_action(self, request, preview=None):
+        preview = preview or await self.preview(request)
+        if request.action != 'give' and preview.available < request.quantity:
+            raise CoreError(f'Недостаточно предметов. В наличии {preview.available} шт.')
+        return Answer(
+            content=self.text.confirmation(request.action, request.quantity, preview.item, preview.recipient),
+            view=self.IKB.confirm(actor_id=self.actor_id(), request=request, preview=preview),
+            ephemeral=True,
+        )
+
+
+def parse_number(value: str, maximum: int):
+    value = value.strip()
+    if not value.isascii() or not value.isdecimal() or len(value) > len(str(maximum)):
+        raise CoreError('Введите корректное положительное число')
+    number = int(value)
+    if not 0 < number <= maximum:
+        raise CoreError('Число вне допустимого диапазона')
+    return number

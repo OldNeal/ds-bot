@@ -19,7 +19,7 @@ class WikiService(BotService):
             embed = self.text.path(path)
         else:
             embed = None
-        return Answer(
+        answer = Answer(
             embed=embed,
             view=self.IKB.all_paths(
                 groups={p.group for p in data.paths}, 
@@ -28,6 +28,9 @@ class WikiService(BotService):
                 path_name=path.name if path_id else None),
             ephemeral=True
             )
+        if path_id:
+            answer.view.add_beyonder_actions(path_id, path.name, 'all_paths', group=group)
+        return answer
     
     async def search_path(self, search_value: str | None = None, path_id: int | None = None, page: int = 0):
         data = await self.logic.search_path(search_value, page)
@@ -40,7 +43,7 @@ class WikiService(BotService):
             embed = self.text.path(path)
         else:
             embed = None
-        return Answer(
+        answer = Answer(
             content=self.text.select_search_path(data.count),
             embed=embed,
             view=self.IKB.search_path(
@@ -52,6 +55,9 @@ class WikiService(BotService):
                 ),
             ephemeral=True
             )
+        if path_id:
+            answer.view.add_beyonder_actions(path_id, path.name, 'search_path', search_value=search_value, page=page)
+        return answer
 
     async def all_gas(self, group: str | None = None, ga_id: int | None = None, path_id: int | None = None):
         data = await self.logic.all_gas()
@@ -63,7 +69,7 @@ class WikiService(BotService):
                 embed = self.text.path(path)
         else:
             embed = None
-        return Answer(
+        answer = Answer(
             embed=embed,
             view=self.IKB.all_gas(
                 groups={g.group for g in data.gas}, 
@@ -75,6 +81,9 @@ class WikiService(BotService):
                 path_name=path.name if path_id else None),
             ephemeral=True
             )
+        if path_id:
+            answer.view.add_beyonder_actions(path_id, path.name, 'all_gas', group=group, ga_id=ga_id)
+        return answer
     
     async def search_ga(self, search_value: str | None = None, ga_id: int | None = None, path_id: int | None = None, page: int = 0):
         data = await self.logic.search_ga(search_value, page)
@@ -90,7 +99,7 @@ class WikiService(BotService):
                 embed = self.text.path(path)
         else:
             embed = None
-        return Answer(
+        answer = Answer(
             content=self.text.select_search_ga(data.count),
             embed=embed,
             view=self.IKB.search_ga(
@@ -105,3 +114,8 @@ class WikiService(BotService):
                 ),
             ephemeral=True
             )
+        if path_id:
+            answer.view.add_beyonder_actions(
+                path_id, path.name, 'search_ga', search_value=search_value, ga_id=ga_id, page=page,
+            )
+        return answer

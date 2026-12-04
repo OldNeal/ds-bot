@@ -1,0 +1,215 @@
+from datetime import datetime, timedelta, timezone
+import re
+
+from discord import User
+
+from app.core.schemas import AnswerRedactSeq
+from app.ds.buttons.beyonder import BeyonderIKB
+
+from app.ds.text.beyonder import BeyonderText, MOSCOW
+from app.exception.base import PermissionError
+from app.exception.beyonder import (
+    BeyonderDurationOverflowError,
+    BeyonderInvalidDateError,
+    BeyonderInvalidDurationError,
+    BeyonderInvalidPointsError,
+    BeyonderInvalidTargetError,
+    BeyonderMultipleTargetsError,
+    BeyonderNoPathError,
+    BeyonderPathNotFoundError,
+)
+from app.logic.beyonder import BeyonderLogic
+from app.service.main import BotService
+from app.validate.ds import Answer
+
+
+class BeyonderService(BotService):
+    logic_class: type[BeyonderLogic] = BeyonderLogic
+    logic: BeyonderLogic
+    text: type[BeyonderText] = BeyonderText
+    ikb_cls = BeyonderIKB
+    IKB: BeyonderIKB
+
+    def admin(self, requested: bool) -> bool:
+        if requested and not self.ds_id_in_admins:
+            raise PermissionError()
+        return requested
+
+    async def target(self, user: User | None, discord_id: str | None, oldneal_id: int | None) -> int:
+        if sum(value is not None for value in (user, discord_id, oldneal_id)) > 1:
+            raise BeyonderMultipleTargetsError()
+        if user is not None:
+            discord_id = str(user.id)
+        ds_id = None
+        try:
+            if discord_id is not None:
+                ds_id = int(discord_id.strip())
+                if not 0 < ds_id < 2**64:
+                    raise ValueError
+            if oldneal_id is not None and not 0 < oldneal_id <= 2_147_483_647:
+                raise ValueError
+        except ValueError:
+            raise BeyonderInvalidTargetError() from None
+
+        if user is not None and not user.bot:
+            await self.logic.register_discord(user, None, request_id=self.request_id)
+        return await self.logic.resolve_target(ds_id, oldneal_id)
+
+    async def info(self, user_id, list_context=None) -> Answer:
+        data = await self.logic.info(user_id)
+        view = self.IKB.card(data, user_id, user_id == self.logic.actor_id(), list_context)
+        return Answer(embed=self.text.card(data), view=view, ephemeral=True)
+
+    async def main_info(self, user_id, list_context) -> Answer:
+        from app.service.info import InfoService
+
+        service = InfoService(self.user, self.guild, user_id=self.logic.user_id, request_id=self.request_id)
+        return await service.info_by_user_id(user_id, beyonder_list_context=list_context)
+
+    async def history(self, user_id, list_context, show_restore, page, restored=None) -> Answer:
+        per_page = 5
+        data = await self.logic.history(user_id, page, per_page)
+        max_page = max(1, (data.total + per_page - 1) // per_page)
+        if page >= max_page:
+            page = max_page - 1
+            data = await self.logic.history(user_id, page, per_page)
+        can_restore = show_restore and user_id == self.logic.actor_id()
+        view = self.IKB.history(user_id, list_context, can_restore, page, max_page)
+        content = f'📥 Импортировано записей: {restored}.' if restored is not None else None
+        return Answer(content=content, embed=self.text.history(data), view=view, ephemeral=True)
+
+    async def restore_history(self, list_context) -> Answer:
+        result = await self.logic.restore_history()
+        return await self.history(self.logic.actor_id(), list_context, False, 0, result.restored)
+
+    async def study(self, user_id, value) -> Answer:
+        if user_id != self.logic.actor_id():
+            raise PermissionError()
+        try:
+            points = int(value.strip())
+            if not 0 < points <= 2_147_483_647:
+                raise ValueError
+        except ValueError:
+            raise BeyonderInvalidPointsError() from None
+        data = await self.logic.study(points)
+        view = self.IKB.card_return(user_id)
+        return Answer(
+            content=self.text.study(data),
+            view=view, ephemeral=True,
+        )
+
+    def progression_result(self, data: AnswerRedactSeq, title: str) -> Answer:
+        user = data.purpose or data.user
+        view = self.IKB.card_return(user.user_id)
+        return Answer(
+            embed=self.text.progression(data, title),
+            view=view, ephemeral=True,
+        )
+
+    async def drink_from_card(self, user_id, path_name) -> Answer:
+        return await self.drink(user_id, path_name, False)
+
+    async def drink(self, user_id, path_name, admin) -> Answer:
+        data = await self.logic.drink(user_id, path_name.strip(), self.admin(admin))
+        return self.progression_result(data, '🧪 Зелье выпито')
+
+    async def prepare_upseq(self, user_id, path_name, admin) -> Answer:
+        admin = self.admin(admin)
+        if user_id != self.logic.actor_id() and not admin:
+            raise PermissionError()
+        info = await self.logic.time_info(user_id, to_raise=not admin)
+        current_path = path_name or (info.beyonder.path_name if info.beyonder else None)
+        if not current_path:
+            raise BeyonderPathNotFoundError()
+        path = await self.logic.path(current_path.strip())
+        ga = await self.logic.ga(path.ga.ga_id)
+        view = self.IKB.upseq(user_id, path, ga, admin)
+        return Answer(
+            embed=self.text.upseq_confirmation(info, path.name),
+            view=view, ephemeral=True,
+        )
+
+    async def confirm_upseq(self, user_id, path_name, admin) -> Answer:
+        admin = self.admin(admin)
+        if user_id != self.logic.actor_id() and not admin:
+            raise PermissionError()
+        data = await self.logic.upseq(user_id, path_name, admin)
+        return self.progression_result(data, '🚀 Продвижение завершено')
+
+    async def cancel_upseq(self, user_id) -> Answer:
+        answer = await self.info(user_id)
+        answer.content = '❌ Продвижение отменено.'
+        return answer
+
+    async def downseq(self, user_id, path_name, admin) -> Answer:
+        data = await self.logic.downseq(user_id, path_name.strip() if path_name else None, self.admin(admin))
+        return self.progression_result(data, '⬇️ Последовательность понижена')
+
+    async def prepare_kill(self, user_id, admin) -> Answer:
+        admin = self.admin(admin)
+        if user_id != self.logic.actor_id() and not admin:
+            raise PermissionError()
+        data = await self.logic.info(user_id)
+        if data.beyonder is None:
+            raise BeyonderNoPathError()
+        view = self.IKB.kill(user_id, admin)
+        return Answer(
+            embed=self.text.kill_confirmation(data, user_id == self.logic.actor_id()),
+            view=view, ephemeral=True,
+        )
+
+    async def confirm_kill(self, user_id, admin) -> Answer:
+        await self.logic.kill(user_id, self.admin(admin))
+        return Answer(content='☠️ Потусторонний потерял контроль.', ephemeral=True)
+
+    async def cancel_kill(self, user_id) -> Answer:
+        answer = await self.info(user_id)
+        answer.content = 'Потусторонний смог успокоиться и не потерять контроль.'
+        return answer
+
+    async def time_info(self, user_id, list_context=None) -> Answer:
+        data = await self.logic.time_info(user_id)
+        can_advance = user_id == self.logic.actor_id() and data.is_upseq and (data.total_seconds or 0) <= 0
+        view = self.IKB.time(user_id, list_context, can_advance)
+        return Answer(embed=self.text.time_info(data), view=view, ephemeral=True)
+
+    async def time_redact(self, user_id, value, admin) -> Answer:
+        scales = {'y': 31536000, 'w': 604800, 'd': 86400, 'h': 3600, 'm': 60, 's': 1}
+        match = re.fullmatch(r'([+-]?)((?:[0-9]+[ywdhms])+)', value.strip())
+        if not match:
+            raise BeyonderInvalidDurationError()
+        sign, units = match.groups()
+        try:
+            seconds = sum(int(number) * scales[unit] for number, unit in re.findall(r'([0-9]+)([ywdhms])', units))
+            duration = timedelta(seconds=seconds if sign == '+' else -seconds)
+        except (OverflowError, ValueError):
+            raise BeyonderDurationOverflowError() from None
+        data = await self.logic.time_redact(user_id, duration, self.admin(admin))
+        return Answer(embed=self.text.time_changed(data), ephemeral=True)
+
+    async def time_replace(self, user_id, value, admin) -> Answer:
+        try:
+            date = datetime.strptime(value.strip(), '%d.%m.%Y %H:%M').replace(tzinfo=MOSCOW)
+            date = date.astimezone(timezone.utc).replace(tzinfo=None)
+        except (ValueError, OverflowError):
+            raise BeyonderInvalidDateError() from None
+        data = await self.logic.time_replace(user_id, date, self.admin(admin))
+        return Answer(embed=self.text.time_changed(data), ephemeral=True)
+
+    async def list_for_card(self, user_id, path_name) -> Answer:
+        path = await self.logic.path(path_name)
+        return await self.list(path.path_id, user_id, None, 0)
+
+    async def list(self, path_id, source_user_id, wiki_context, page) -> Answer:
+        data = await self.logic.list(path_id, page)
+        max_page = max(1, data.page.max if data.page else 1)
+        page = data.page.number if data.page else 0
+        view = self.IKB.list(data, path_id, source_user_id, wiki_context, page, max_page)
+        return Answer(embed=self.text.path_list(data), view=view, ephemeral=True)
+
+    async def wiki_path(self, path_id, wiki_context) -> Answer:
+        from app.service.wiki import WikiService
+
+        service = await WikiService.from_discord(self.user, self.guild)
+        method, kwargs = wiki_context
+        return await getattr(service, method)(path_id=path_id, **kwargs)

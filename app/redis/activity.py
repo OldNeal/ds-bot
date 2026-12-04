@@ -1,26 +1,8 @@
-from app.redis.base import BaseStore, BaseHashs
+from app.redis.base import BaseStore
+from app.redis.keys import RedisKeys
 
-class ActivityHashs(BaseHashs):
-    COOLDOWN = 'act:cd:{tg_id}'
-    NGRAM_HISTORY = 'act:hist:{tg_id}'
-    MESSAGE_COUNT = 'act:count:{tg_id}'
-
-    @classmethod
-    def cooldown(self, tg_id: int):
-        return self.COOLDOWN.format(tg_id=tg_id)
-    
-    @classmethod
-    def ngram_history(self, tg_id: int):
-        return self.NGRAM_HISTORY.format(tg_id=tg_id)
-    
-    @classmethod
-    def message_count(self, tg_id: int):
-        return self.MESSAGE_COUNT.format(tg_id=tg_id)
 
 class ActivityStore(BaseStore):
-    hashs_cls = ActivityHashs
-    hashs: type[ActivityHashs]
-
     _CHECK_AND_UPDATE_SCRIPT = """
 -- _CHECK_AND_UPDATE_SCRIPT
 local cooldown_sec  = tonumber(ARGV[2])
@@ -115,8 +97,8 @@ return {count, 1}
         return await self.client.eval(
             self._CHECK_AND_UPDATE_SCRIPT,
             2,
-            self.hashs.cooldown(tg_id),
-            self.hashs.ngram_history(tg_id),
+            RedisKeys.ACTIVITY_COOLDOWN.format(tg_id=tg_id),
+            RedisKeys.ACTIVITY_NGRAM_HISTORY.format(tg_id=tg_id),
             units,
             cooldown_sec,
             history_size,
@@ -128,7 +110,7 @@ return {count, 1}
         result = await self.client.eval(
             self._MESSAGE_INCR_UNTIL_SCRIPT,
             1,
-            self.hashs.message_count(tg_id),
+            RedisKeys.ACTIVITY_MESSAGE_COUNT.format(tg_id=tg_id),
             limit,
         )
         return int(result[0]), bool(result[1])

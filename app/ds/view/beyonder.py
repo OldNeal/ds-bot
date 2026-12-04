@@ -1,0 +1,222 @@
+from __future__ import annotations
+
+from asyncio import Lock
+from collections.abc import Awaitable, Callable
+from typing import TYPE_CHECKING
+
+from discord import ButtonStyle, Interaction, SelectOption
+from discord.ui import Button, Select
+
+from app.ds.modal.beyonder import BeyonderModal
+from app.ds.view.base import BaseView
+from app.exception.base import ALienCallbackError
+from app.validate.ds import Answer
+
+if TYPE_CHECKING:
+    from app.service.beyonder import BeyonderService
+
+
+class BeyonderView(BaseView):
+    servise: BeyonderService
+
+    def __init__(self, service_cls: type[BeyonderService], ds_id: int, **kwargs):
+        self.lock = Lock()
+        super().__init__(service_cls, ds_id, **kwargs)
+        self.timeout = 900
+
+    def add_button(self, label, custom_id, callback, *, row=0, style=ButtonStyle.secondary):
+        button = Button(label=label, custom_id=f'beyonder:{custom_id}', row=row, style=style)
+        button.callback = callback
+        self.add_item(button)
+
+    def add_select(self, placeholder, custom_id, options, callback):
+        select = Select(
+            placeholder=placeholder, custom_id=f'beyonder:{custom_id}', row=0,
+            options=[SelectOption(label=label[:100], value=str(value)) for label, value in options],
+        )
+        select.callback = callback
+        self.add_item(select)
+
+    async def interaction_check(self, interaction: Interaction) -> bool:
+        if interaction.user.id != self.ds_id:
+            raise ALienCallbackError()
+        return True
+
+    async def update(self, interaction: Interaction, action: Callable[[], Awaitable[Answer]]):
+        await interaction.response.defer()
+        async with self.lock:
+            if self.is_finished():
+                await interaction.followup.send(
+                    'Это меню уже обновилось.', ephemeral=self.response_ephemeral(interaction),
+                )
+                return
+            await super().interaction_check(interaction)
+            await self.answer(interaction, self.complete(action))
+
+    async def complete(self, action: Callable[[], Awaitable[Answer]]) -> Answer:
+        answer = await action()
+        self.stop()
+        return answer
+
+
+class BeyonderCardLinkView(BeyonderView):
+    def add_items(self, user_id: int, list_context=None, label='↩️ К карточке потустороннего', row=2):
+        self.user_id = user_id
+        self.list_context = list_context
+        self.add_button(label, 'open_card', self.open_card, row=row)
+
+    async def open_card(self, interaction: Interaction):
+        await self.update(interaction, lambda: self.servise.info(self.user_id, self.list_context))
+
+
+class BeyonderCardView(BeyonderView):
+    def add_items(self, data, user_id: int, own_card: bool, list_context=None):
+        self.user_id = user_id
+        self.list_context = list_context
+        beyonder = data.beyonder
+        can_advance = beyonder is not None and beyonder.seq is not None and beyonder.seq >= 0
+        if own_card and beyonder is None:
+            self.add_button('🧪 Выпить зелье', 'drink_form', self.open_drink_form)
+        elif own_card and can_advance:
+            self.add_button('🚀 Продвинуться', 'prepare_upseq', self.prepare_upseq)
+
+        self.add_button('⏱ Дата продвижения', 'time', self.open_time, row=1)
+        self.add_button('📜 История продвижения', 'history', self.open_history, row=1)
+
+        if own_card and beyonder is not None:
+            if can_advance and data.points and data.points.study_method_action < 1:
+                self.add_button('📖 Изучить метод действия', 'study_form', self.open_study_form, row=2)
+            self.add_button('☠️ Потерять контроль', 'prepare_kill', self.prepare_kill, row=2, style=ButtonStyle.danger)
+
+        self.add_button('🪪 Главная карточка', 'main_info', self.open_main_info, row=3)
+        if list_context:
+            self.add_button('↩️ Назад', 'return_to_list', self.return_to_list, row=3)
+
+    async def prepare_upseq(self, interaction: Interaction):
+        await self.update(interaction, lambda: self.servise.prepare_upseq(self.user_id, None, False))
+
+    async def open_time(self, interaction: Interaction):
+        await self.update(interaction, lambda: self.servise.time_info(self.user_id, self.list_context))
+
+    async def open_history(self, interaction: Interaction):
+        await self.update(interaction, lambda: self.servise.history(self.user_id, self.list_context, True, 0))
+
+    async def prepare_kill(self, interaction: Interaction):
+        await self.update(interaction, lambda: self.servise.prepare_kill(self.user_id, False))
+
+    async def open_main_info(self, interaction: Interaction):
+        await self.update(interaction, lambda: self.servise.main_info(self.user_id, self.list_context))
+
+    async def return_to_list(self, interaction: Interaction):
+        await self.update(interaction, lambda: self.servise.list(*self.list_context))
+
+    async def open_drink_form(self, interaction: Interaction):
+        await self.open_form(interaction, '🧪 Выпить зелье', 'Название пути', 'drink_from_card')
+
+    async def open_study_form(self, interaction: Interaction):
+        await self.open_form(interaction, '📖 Изучить метод действия', 'Очки активности', 'study')
+
+    async def open_form(self, interaction: Interaction, title: str, field: str, action: str):
+        if self.is_finished():
+            await interaction.respond(
+                'Это меню уже обновилось.', ephemeral=self.response_ephemeral(interaction),
+            )
+            return
+        await interaction.response.send_modal(
+            BeyonderModal(title, field, self.service_cls, self.ds_id, action, (self.user_id,)),
+        )
+
+
+class BeyonderHistoryView(BeyonderCardLinkView):
+    def add_items(self, user_id: int, list_context, show_restore: bool, page: int, max_page: int):
+        self.show_restore = show_restore
+        self.add_button_page(self.to_page, page, max_page)
+        if show_restore:
+            self.add_button('📥 Импортировать историю', 'restore_history', self.restore_history, row=2)
+        super().add_items(user_id, list_context)
+
+    async def to_page(self, interaction: Interaction):
+        page = self.parse_page(interaction.custom_id)
+        await self.update(
+            interaction, lambda: self.servise.history(self.user_id, self.list_context, self.show_restore, page),
+        )
+
+    async def restore_history(self, interaction: Interaction):
+        await self.update(interaction, lambda: self.servise.restore_history(self.list_context))
+
+
+class BeyonderUpseqView(BeyonderView):
+    def add_items(self, user_id: int, choices: list[str], admin: bool):
+        self.user_id = user_id
+        self.choices = choices
+        self.admin = admin
+        if len(choices) > 1:
+            options = [(f'✅ {name}' if index == 0 else name, index) for index, name in enumerate(choices)]
+            self.add_select('Путь продвижения', 'upseq_path', options, self.select_path)
+        self.add_button('✅ Продвинуться', 'confirm_upseq', self.confirm, row=1, style=ButtonStyle.success)
+        self.add_button('❌ Отмена', 'cancel_upseq', self.cancel, row=1)
+
+    async def select_path(self, interaction: Interaction):
+        path = self.choices[int(interaction.data['values'][0])]
+        await self.update(interaction, lambda: self.servise.prepare_upseq(self.user_id, path, self.admin))
+
+    async def confirm(self, interaction: Interaction):
+        await self.update(interaction, lambda: self.servise.confirm_upseq(self.user_id, self.choices[0], self.admin))
+
+    async def cancel(self, interaction: Interaction):
+        await self.update(interaction, lambda: self.servise.cancel_upseq(self.user_id))
+
+
+class BeyonderKillView(BeyonderView):
+    def add_items(self, user_id: int, admin: bool):
+        self.user_id = user_id
+        self.admin = admin
+        self.add_button('✅ Да', 'confirm_kill', self.confirm, style=ButtonStyle.danger)
+        self.add_button('❌ Нет', 'cancel_kill', self.cancel)
+
+    async def confirm(self, interaction: Interaction):
+        await self.update(interaction, lambda: self.servise.confirm_kill(self.user_id, self.admin))
+
+    async def cancel(self, interaction: Interaction):
+        await self.update(interaction, lambda: self.servise.cancel_kill(self.user_id))
+
+
+class BeyonderTimeView(BeyonderCardLinkView):
+    def add_items(self, user_id: int, list_context, can_advance: bool):
+        if can_advance:
+            self.add_button('🚀 Продвинуться', 'prepare_upseq', self.prepare_upseq)
+        super().add_items(user_id, list_context, label='↩️ Назад', row=1)
+
+    async def prepare_upseq(self, interaction: Interaction):
+        await self.update(interaction, lambda: self.servise.prepare_upseq(self.user_id, None, False))
+
+
+class BeyonderListView(BeyonderView):
+    def add_items(self, options, path_id: int, source_user_id: int | None, wiki_context, page: int, max_page: int):
+        self.path_id = path_id
+        self.source_user_id = source_user_id
+        self.wiki_context = wiki_context
+        self.list_context = (path_id, source_user_id, wiki_context, page)
+        if options:
+            self.add_select('Открыть карточку потустороннего', 'list_card', options, self.open_card)
+        self.add_button_page(self.to_page, page, max_page)
+        if source_user_id is not None:
+            self.add_button('↩️ К карточке потустороннего', 'source_card', self.return_to_card, row=2)
+        if wiki_context is not None:
+            self.add_button('↩️ Назад', 'wiki_path', self.return_to_wiki, row=2)
+
+    async def open_card(self, interaction: Interaction):
+        user_id = int(interaction.data['values'][0])
+        await self.update(interaction, lambda: self.servise.info(user_id, self.list_context))
+
+    async def to_page(self, interaction: Interaction):
+        page = self.parse_page(interaction.custom_id)
+        await self.update(
+            interaction, lambda: self.servise.list(self.path_id, self.source_user_id, self.wiki_context, page),
+        )
+
+    async def return_to_card(self, interaction: Interaction):
+        await self.update(interaction, lambda: self.servise.info(self.source_user_id))
+
+    async def return_to_wiki(self, interaction: Interaction):
+        await self.update(interaction, lambda: self.servise.wiki_path(self.path_id, self.wiki_context))

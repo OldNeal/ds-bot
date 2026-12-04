@@ -2,9 +2,38 @@ from discord import Interaction, SelectOption
 from discord.ui import Select, Button
 
 from app.ds.view.base import BaseView
-from app.validate.core import AnswerGAInfo, AnswerPathInfo
+from app.core.schemas import AnswerGAInfo, AnswerPathInfo
+from app.exception.base import BotError
 
 class WikiView(BaseView):
+    def add_beyonder_actions(self, path_id: int, path_name: str, method: str, **kwargs):
+        from app.service.beyonder import BeyonderService
+
+        drink = Button(label='Стать потусторонним', emoji='🧪', row=4)
+        stats = Button(label='Статистика', emoji='📊', row=4)
+
+        async def open_stats(interaction: Interaction):
+            await interaction.response.defer()
+            service = await BeyonderService.from_discord(interaction.user, interaction.guild)
+            await self.answer(interaction, service.list(path_id, None, (method, kwargs), 0))
+
+        async def drink_potion(interaction: Interaction):
+            await interaction.response.defer(
+                ephemeral=self.servise.response_ephemeral(), invisible=False,
+            )
+            try:
+                service = await BeyonderService.from_discord(interaction.user, interaction.guild)
+                answer = await service.drink_from_card(service.logic.actor_id(), path_name)
+            except BotError as error:
+                await interaction.edit_original_response(content=error.to_msg)
+                return
+            await self.answer(interaction, answer)
+
+        stats.callback = open_stats
+        drink.callback = drink_potion
+        self.add_item(drink)
+        self.add_item(stats)
+
     def create_path_select(self, paths: list[AnswerPathInfo], path_name: str | None = None):
         return Select(
                 placeholder='⚗️ Выберите путь' if path_name is None else path_name.title(),

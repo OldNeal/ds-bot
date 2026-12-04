@@ -1,10 +1,14 @@
+from __future__ import annotations
+
 from discord import Interaction, SelectOption
 from discord.ui import View, Item, Select, Button
-from typing import Any, Coroutine
+from typing import TYPE_CHECKING, Any, Coroutine
 
-from app.service.base import BaseService
 from app.exception.base import BotError, PythonError, ALienCallbackError
 from app.validate.ds import Answer
+
+if TYPE_CHECKING:
+    from app.service.base import BaseService
 
 class BaseView(View):
     def __init__(self, service_cls: type[BaseService], ds_id: int, is_author_check: bool = True, **kwargs):
@@ -20,18 +24,27 @@ class BaseView(View):
         pass 
 
     async def interaction_check(self, interaction: Interaction):
-        self.servise = self.service_cls(interaction.user, interaction.guild)
-        self.servise.botlog.callback(interaction.custom_id, interaction.data)
         if self.is_author_check and interaction.user.id != self.ds_id:
             raise ALienCallbackError()
+        self.servise = await self.service_cls.from_discord(interaction.user, interaction.guild)
+        self.servise.botlog.callback(interaction.custom_id, interaction.data)
         return True
 
     async def on_error(self, error, item: Item, interaction: Interaction):
-        if isinstance(error, BotError):
-            await interaction.respond(error.to_msg, ephemeral=True)
-        else:
-            await interaction.respond(PythonError.msg, ephemeral=True)
+        await interaction.respond(
+            error.to_msg if isinstance(error, BotError) else PythonError.msg,
+            ephemeral=self.response_ephemeral(interaction),
+        )
+        if not isinstance(error, BotError):
             raise error
+
+    def response_ephemeral(self, interaction: Interaction) -> bool:
+        if self.is_author_check and interaction.user.id != self.ds_id:
+            return True
+        service = getattr(self, 'servise', None)
+        if service is None or service.ds_id != interaction.user.id:
+            return True
+        return service.response_ephemeral()
 
     def create_button_page(self, page: int = 0, max_page: int = 0, row: int = 1):
         last_page = max(0, max_page - 1)
@@ -54,9 +67,14 @@ class BaseView(View):
     def parse_page(self, custom_id: str):
         return int(custom_id.split(':')[1])
 
-    async def answer(self, interaction: Interaction, callback: Coroutine[Any, Any, Answer]):
-        answer = await callback
-        await interaction.response.edit_message(
+    async def answer(self, interaction: Interaction, result: Answer | Coroutine[Any, Any, Answer]):
+        answer = result if isinstance(result, Answer) else await result
+        edit_message = (
+            interaction.edit_original_response
+            if interaction.response.is_done()
+            else interaction.response.edit_message
+        )
+        await edit_message(
             content=answer.content,
             embed=answer.embed,
             view=answer.view,

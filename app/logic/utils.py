@@ -3,7 +3,7 @@ from functools import wraps
 from httpx2 import ConnectError
 
 from app.exception.base import CoreError, CoreTimeoutError
-from app.validate.core import BaseExceptionResponse
+from app.core.schemas import BaseExceptionResponse
 
 def class_decor(cls):
     for name, method in cls.__dict__.items():

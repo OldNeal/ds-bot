@@ -1,10 +1,11 @@
-from discord import ApplicationContext, Cog, Bot, Interaction, InteractionType
-from discord.ext import commands
-from discord.errors import Forbidden
+from __future__ import annotations
 
-from config import settings
+from discord import Bot, Cog, InteractionResponseType
+from discord.ext import commands
+
+from app.ds.context import PrefixContext, SlashContext
 from app.service.base import BaseService
-from app.exception.base import BotError, PermissionError, PythonError
+from app.exception.base import BotError, PythonError
 
 class BaseCog(Cog):
     service_cls = BaseService
@@ -12,33 +13,41 @@ class BaseCog(Cog):
     def __init__(self, bot: Bot):
         self.bot = bot
 
-    def new_message(self, ctx: ApplicationContext):
+    def new_message(self, ctx: SlashContext[BaseService] | PrefixContext[BaseService]):
+        botlog = ctx.service.botlog
         if ctx.command:
-            self.botlog.message(f'/{f'{ctx.command.full_parent_name} ' if len(ctx.command.full_parent_name) > 0 else ''}{ctx.command.name}', args=ctx.options)
+            botlog.message(f'/{f'{ctx.command.full_parent_name} ' if len(ctx.command.full_parent_name) > 0 else ''}{ctx.command.name}', args=getattr(ctx, 'options', None))
         elif ctx.message:
-            self.botlog.message(ctx.message.content)
+            botlog.message(ctx.message.content)
 
-    async def cog_before_invoke(self, ctx: ApplicationContext):
-        self.service = self.service_cls(ctx.author, ctx.guild)
-        self.botlog = self.service.botlog
+    async def cog_before_invoke(self, ctx: SlashContext[BaseService] | PrefixContext[BaseService]):
+        ctx.service = await self.service_cls.from_discord(ctx.author, ctx.guild)
+        ctx.user_id = ctx.service.logic.user_id
         self.new_message(ctx)
 
     async def cog_command_error(self, ctx, error):
         error = getattr(error, "original", error)
-        if isinstance(error, BotError):
-            await ctx.respond(error.to_msg, ephemeral=True)
+        if isinstance(ctx, PrefixContext) and isinstance(error, commands.TooManyArguments):
+            await ctx.send(f'❌ Используйте `{ctx.prefix}{ctx.command.qualified_name}` без аргументов')
+            return
+        message = error.to_msg if isinstance(error, BotError) else PythonError.msg
+        if isinstance(ctx, PrefixContext):
+            await ctx.send(message)
+        elif ctx.interaction.response.type == InteractionResponseType.deferred_channel_message:
+            await ctx.interaction.edit_original_response(content=message)
         else:
-            await ctx.respond(PythonError.msg, ephemeral=True)
+            await ctx.respond(message, ephemeral=True)
+        if not isinstance(error, BotError):
             raise error
 
 class MainCog(BaseCog):
     @commands.command()
-    async def hello(self, ctx: ApplicationContext):
+    async def hello(self, ctx: PrefixContext[BaseService]):
         await ctx.send("Привет!")
         
     @commands.slash_command(description='Получить ваш айди и айди сервера')
-    async def ids(self, ctx: ApplicationContext):
+    async def ids(self, ctx: SlashContext[BaseService]):
         await ctx.respond('\n'.join([
-            f'Ваш айди: {self.service.ds_id}',
-            f'Айди сервера: {self.service.guild_id}',
+            f'Ваш айди: {ctx.service.ds_id}',
+            f'Айди сервера: {ctx.service.guild_id}',
             ]))
