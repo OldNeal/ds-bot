@@ -70,24 +70,20 @@ return 0
 
     _MESSAGE_INCR_UNTIL_SCRIPT = """
 local limit = tonumber(ARGV[1])
-local ttl   = tonumber(ARGV[2])
 
 local count = redis.call('INCR', KEYS[1])
-if count == 1 and ttl > 0 then
-    redis.call('EXPIRE', KEYS[1], ttl)
-end
 
 if count < limit then
     return {count, 0}
 end
 
-redis.call('SET', KEYS[1], 0, 'KEEPTTL')  -- сброс без потери TTL
+redis.call('DEL', KEYS[1])
 return {count, 1}
 """
 
     async def check_and_update(
         self,
-        tg_id: int,
+        ds_id: int,
         units: str,
         cooldown_sec: int,
         history_size: int,
@@ -97,8 +93,8 @@ return {count, 1}
         return await self.client.eval(
             self._CHECK_AND_UPDATE_SCRIPT,
             2,
-            RedisKeys.ACTIVITY_COOLDOWN.format(tg_id=tg_id),
-            RedisKeys.ACTIVITY_NGRAM_HISTORY.format(tg_id=tg_id),
+            RedisKeys.ACTIVITY_COOLDOWN.format(ds_id=ds_id),
+            RedisKeys.ACTIVITY_NGRAM_HISTORY.format(ds_id=ds_id),
             units,
             cooldown_sec,
             history_size,
@@ -106,11 +102,11 @@ return {count, 1}
             dedup_jaccard,
         )
 
-    async def message_incr_until(self, tg_id: int, limit: int) -> tuple[int, bool]:
+    async def message_incr_until(self, ds_id: int, limit: int) -> tuple[int, bool]:
         result = await self.client.eval(
             self._MESSAGE_INCR_UNTIL_SCRIPT,
             1,
-            RedisKeys.ACTIVITY_MESSAGE_COUNT.format(tg_id=tg_id),
+            RedisKeys.ACTIVITY_MESSAGE_COUNT.format(ds_id=ds_id),
             limit,
         )
         return int(result[0]), bool(result[1])

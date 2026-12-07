@@ -46,6 +46,19 @@ class UserLogic(BaseLogic):
             raise UserDiscordAccountNotFoundError()
         return user
 
+    async def own_account(self, user_id: int) -> AnswerUserBody:
+        if self.user_id != user_id:
+            raise UserAccountNotFoundError()
+        return await self.discord_account(self.ds_id)
+
+    async def delete_own_account(self, user_id: int) -> None:
+        await self.own_account(user_id)
+        result = await self.client.user_delete(purpose_user_id=user_id)
+        if isinstance(result, BaseExceptionResponse):
+            raise CoreError(result.message, status_code=result.status_code)
+        if not isinstance(result, AnswerUserBody):
+            raise CoreError('Core не подтвердил удаление аккаунта')
+
     async def telegram_link(self, user_id: int, tg_id: int) -> AnswerUserBody:
         if self.user_id != user_id:
             raise UserTelegramUnlinkPermissionError()

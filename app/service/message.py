@@ -1,5 +1,6 @@
 import asyncio
 
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from discord import AllowedMentions, Bot, Forbidden, NotFound
 from redis.exceptions import LockError, LockNotOwnedError
 
@@ -7,20 +8,39 @@ from app.ds.text.account_link import AccountLinkText
 from app.ds.text.message import MessageText
 from app.logging.base import botlog
 from app.redis.store import store
+from config import bot, scheduler
 
 
 class MessageSender:
-    def __init__(self, bot: Bot):
+    job_id = 'discord_message_sender'
+
+    def __init__(self, bot: Bot = bot, scheduler: AsyncIOScheduler = scheduler):
         self.bot = bot
         self.client = store.client
+        self.scheduler = scheduler
+
+    def start(self) -> None:
+        self.scheduler.add_job(
+            self.send_pending,
+            trigger='interval',
+            minutes=1,
+            id=self.job_id,
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+        )
 
     @staticmethod
     def notification_text(kind: str, payload: dict[str, str]) -> str:
+        if kind == 'limit-exhausted':
+            return MessageText.limit_exhausted(payload)
         if kind == 'get-activity-point':
             return MessageText.activity_points(int(payload['points']), payload['reason'])
         group, _, action = kind.partition(':')
         if group == 'organ':
             return MessageText.organ(action, payload)
+        if group == 'item' and action == 'letter':
+            return MessageText.item_letter(payload)
         if group == 'item' and action == 'transfer':
             return MessageText.item_transfer(payload)
         if group == 'item' and action in {'give', 'take'}:
@@ -31,6 +51,8 @@ class MessageSender:
         raise ValueError(f'Неизвестный тип уведомления: {kind}')
 
     async def send_pending(self):
+        if not self.bot.is_ready():
+            return
         async for key in self.client.scan_iter(match='message:discord:notify:*', _type='hash'):
             lock = self.client.lock(f'{key}:lock', timeout=120)
             if not await lock.acquire(blocking=False):
@@ -53,12 +75,22 @@ class MessageSender:
         if kind == 'account-link':
             await self.send_account_link(key, event_id, payload)
             return
+        pending_key = None
+        if kind == 'organ:invite':
+            pending_key = f"organ:invitation:{payload['invitation_id']}"
+        elif kind == 'organ:application_created':
+            pending_key = f"organ:application:{payload['application_id']}"
+        if pending_key and not await self.client.exists(pending_key):
+            await self.client.delete(key)
+            return
         text = self.notification_text(kind, payload)
         try:
             ds_id = int(payload['ds_id'])
             recipient = self.bot.get_user(ds_id) or await self.bot.fetch_user(ds_id)
-            await recipient.send(text, allowed_mentions=AllowedMentions.none(),
-                                 nonce=event_id[:25], enforce_nonce=True)
+            for index, chunk in enumerate(MessageText.chunks(text)):
+                nonce = event_id[:25] if index == 0 else f'{event_id[:20]}:{index}'
+                await recipient.send(chunk, allowed_mentions=AllowedMentions.none(),
+                                     nonce=nonce, enforce_nonce=True)
         except (Forbidden, NotFound) as error:
             reason = 'forbidden' if isinstance(error, Forbidden) else 'not_found'
             await self.fallback(key, payload, reason)
@@ -101,9 +133,14 @@ class MessageSender:
         telegram_payload.pop('ds_id')
         async with self.client.pipeline() as pipe:
             if 'tg_id' in payload:
-                telegram_key = key.replace('message:discord:', 'message:telegram:', 1)
-                pipe.hset(f'{telegram_key}:fallback', mapping=telegram_payload)
+                telegram_key = key.replace('message:discord:', 'message:telegram:', 1) + ':fallback'
+                pipe.hset(telegram_key, mapping=telegram_payload)
+                if expires_at_ms := payload.get('expires_at_ms'):
+                    pipe.pexpireat(telegram_key, int(expires_at_ms))
             else:
                 botlog.logger.warning('Не удалось доставить уведомление Discord', key=key, reason=reason)
             pipe.delete(key)
             await pipe.execute()
+
+
+message_sender = MessageSender()

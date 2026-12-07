@@ -221,6 +221,37 @@ class UserService(BotService):
             embed=self.text.users(data, bool(criteria)), view=self.IKB.users(data, criteria), ephemeral=True,
         )
 
+    async def link_telegram(
+        self, user_id: int, platform: str, list_context: UserListContext | None,
+    ) -> Answer:
+        from app.service.account_link import AccountLinkService
+
+        user = await self.logic.own_account(user_id)
+        if user.telegram is not None:
+            return self.profile_answer(user, platform, list_context)
+        service = AccountLinkService(self.user, self.guild, user_id=user.user_id)
+        return await service.link(None, None)
+
+    async def confirm_delete(
+        self, user_id: int, platform: str, list_context: UserListContext | None,
+    ) -> Answer:
+        user = await self.logic.own_account(user_id)
+        return Answer(
+            content=self.text.delete_confirm,
+            embed=self.text.profile(user, platform),
+            view=self.IKB.confirm_delete(user_id, platform, list_context),
+        )
+
+    async def delete_account(self, user_id: int) -> Answer:
+        await self.logic.delete_own_account(user_id)
+        return Answer(content=self.text.deleted)
+
+    async def cancel_delete(
+        self, user_id: int, platform: str, list_context: UserListContext | None,
+    ) -> Answer:
+        user = await self.logic.own_account(user_id)
+        return self.profile_answer(user, platform, list_context)
+
     async def load_settings(self) -> SettingsSnapshot:
         return SettingsSnapshot(await self.logic.load_settings())
 

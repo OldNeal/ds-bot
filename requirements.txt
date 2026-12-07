@@ -1,4 +1,5 @@
 clientele==2.3.0
+apscheduler==3.11.1
 httpx2==2.13.1
 loguru==0.7.3
 Markdown==3.11

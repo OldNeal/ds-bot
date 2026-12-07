@@ -1,4 +1,5 @@
 import os
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from discord import Intents
 from dotenv import load_dotenv
 from pathlib import Path
@@ -17,6 +18,8 @@ class Settings:
 
     admins = [int(x) for x in os.getenv('admins').split(',')]
     owner = int(os.getenv('owner'))
+    _test_server_id = os.getenv('test_server_id', '').strip()
+    test_server_id = int(_test_server_id) if _test_server_id else None
     item_admin_user_ids = frozenset(
         int(value) for value in os.getenv('item_admin_user_ids', '').split(',') if value.strip()
     )
@@ -68,6 +71,7 @@ class Settings:
 
 
 settings = Settings()
+scheduler = AsyncIOScheduler()
 
 intents = Intents.default()
 intents.message_content = True  # Критически важно!

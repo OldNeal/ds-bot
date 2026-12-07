@@ -3,6 +3,36 @@ from app.ds.text.base import BaseText
 
 class MessageText(BaseText):
     @classmethod
+    def limit_exhausted(cls, payload: dict[str, str]) -> str:
+        label = {
+            'activity_points': 'очков активности за сообщения и голосовую активность',
+            'questions': 'вопросов',
+        }[payload['limit_kind']]
+        return f'⏳ Лимиты закончились\n\nДневной лимит {label} исчерпан ({int(payload["limit"])}).'
+
+    @classmethod
+    def item_letter(cls, payload: dict[str, str]) -> str:
+        sender = cls.md(payload.get('sender_name') or f"#{payload['sender_id']}").escape()
+        text = cls.md(payload['text']).escape()
+        return f'✉️ Письмо от {sender}\n\n{text}'
+
+    @staticmethod
+    def chunks(text: str):
+        while len(text) > 2000:
+            end = 2000
+            # Keep a Markdown escape together with the escaped character.
+            while end > 0 and text[end - 1] == '\\':
+                end -= 1
+            if (2000 - end) % 2 == 0:
+                end = 2000
+            else:
+                end = 1999
+            yield text[:end]
+            text = text[end:]
+        if text:
+            yield text
+
+    @classmethod
     def item_transfer(cls, payload: dict[str, str]):
         sender = cls.md(payload.get('sender_name') or f"#{int(payload['sender_id'])}").escape()
         name = cls.md(payload.get('item_name') or f"#{int(payload['item_id'])}").escape()
@@ -18,6 +48,9 @@ class MessageText(BaseText):
     def organ(cls, action: str, payload: dict[str, str]):
         organ = cls.md(payload['organ_name']).escape()
         actor = cls.md(payload.get('actor_name') or f"#{payload['actor_id']}").escape()
+        if action == 'announcement':
+            text = cls.md(payload['text']).escape()
+            return f'📣 Оповещение организации «{organ}» от {actor}\n\n{text}'
         old = cls.md(payload.get('old_value') or 'не задан').escape()
         new = cls.md(payload.get('new_value') or 'не задан').escape()
         changes = {
@@ -25,6 +58,10 @@ class MessageText(BaseText):
             'titul': f'изменил ваш титул: {old} → {new}',
             'kick': 'исключил вас из организации',
             'give': 'передал вам владение организацией',
+            'invite': 'приглашает вас вступить в организацию',
+            'application_created': 'подал заявку на вступление',
+            'application_accepted': 'одобрил вашу заявку на вступление',
+            'application_declined': 'отклонил вашу заявку на вступление',
         }
         return f'🏛 Организация «{organ}»: {actor} {changes[action]}.'
 

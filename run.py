@@ -1,22 +1,10 @@
 import asyncio
 
-from config import bot, settings
+from config import bot, settings, scheduler
 from app.logic.base import BaseLogic as logic
 from app.logging.base import global_botlog as botlog
 from app.redis.store import store
-from app.service.message import MessageSender
-
-
-async def deliver_notifications():
-    await bot.wait_until_ready()
-    sender = MessageSender(bot)
-    while True:
-        try:
-            if bot.is_ready():
-                await sender.send_pending()
-        except Exception:
-            botlog.logger.exception('Не удалось прочитать очередь уведомлений Discord')
-        await asyncio.sleep(60)
+from app.service.message import message_sender
 
 
 @bot.event
@@ -31,15 +19,16 @@ async def main():
         await store.ping()
         bot.setup_cogs()
         settings.info['main'] = bot
-        async with asyncio.TaskGroup() as tasks:
-            sender_task = tasks.create_task(deliver_notifications())
-            try:
-                await bot.start(settings.token)
-            finally:
-                sender_task.cancel()
+        message_sender.start()
+        if not scheduler.running:
+            scheduler.start()
+        await bot.start(settings.token)
     except Exception as e:
         botlog.logger.critical(e)
     finally:
+        if scheduler.running:
+            scheduler.shutdown(wait=False)
+            await asyncio.sleep(0)
         await store.close()
         botlog.stop()
 

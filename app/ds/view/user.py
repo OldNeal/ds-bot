@@ -99,6 +99,19 @@ class UserProfileView(BaseView):
             settings = Button(label='Настройки', emoji='⚙️', row=1, custom_id='user:settings')
             settings.callback = self.open_settings
             self.add_item(settings)
+            if user.telegram is None:
+                link = Button(
+                    label='Привязать Telegram', emoji='🔗', style=ButtonStyle.primary,
+                    row=3, custom_id='user:link_telegram',
+                )
+                link.callback = self.link_telegram
+                self.add_item(link)
+            delete = Button(
+                label='Удалить аккаунт', emoji='🗑️', style=ButtonStyle.danger,
+                row=3, custom_id='user:prepare_delete',
+            )
+            delete.callback = self.prepare_delete
+            self.add_item(delete)
         if list_context is not None:
             back = Button(label='К списку', row=2, custom_id='user:back')
             back.callback = self.back
@@ -116,6 +129,10 @@ class UserProfileView(BaseView):
         await self.answer(interaction, answer)
         self.stop()
 
+    async def link_telegram(self, interaction: Interaction):
+        await interaction.response.defer(ephemeral=True, invisible=False)
+        await self.answer(interaction, self.servise.link_telegram(self.user_id, self.platform, self.list_context))
+
     async def prepare_unlink(self, interaction: Interaction):
         await interaction.response.defer(invisible=True)
         user = await self.servise.logic.telegram_link(self.user_id, self.telegram_id)
@@ -128,6 +145,11 @@ class UserProfileView(BaseView):
             embed=UserService.text.profile(user, 'telegram'),
             view=view,
         ))
+        self.stop()
+
+    async def prepare_delete(self, interaction: Interaction):
+        await interaction.response.defer(invisible=True)
+        await self.answer(interaction, self.servise.confirm_delete(self.user_id, self.platform, self.list_context))
         self.stop()
 
     async def switch_platform(self, interaction: Interaction):
@@ -150,6 +172,48 @@ class UserProfileView(BaseView):
         await interaction.response.defer(invisible=True)
         await self.answer(interaction, self.servise.show_users(self.list_context.page, self.list_context.criteria))
         self.stop()
+
+
+class ConfirmAccountDeleteView(BaseView):
+    def add_items(self, user_id: int, platform: str, list_context: UserListContext | None):
+        self.timeout = 120
+        self.user_id = user_id
+        self.platform = platform
+        self.list_context = list_context
+        self.lock = Lock()
+        confirm = Button(label='Да, удалить', style=ButtonStyle.danger, custom_id='user:confirm_delete')
+        confirm.callback = self.confirm
+        self.add_item(confirm)
+        cancel = Button(label='Отмена', custom_id='user:cancel_delete')
+        cancel.callback = self.cancel
+        self.add_item(cancel)
+
+    async def interaction_check(self, interaction: Interaction):
+        if interaction.user.id != self.ds_id:
+            raise ALienCallbackError()
+        return True
+
+    async def confirm(self, interaction: Interaction):
+        await self.finish(interaction, confirmed=True)
+
+    async def cancel(self, interaction: Interaction):
+        await self.finish(interaction, confirmed=False)
+
+    async def finish(self, interaction: Interaction, *, confirmed: bool):
+        await interaction.response.defer(invisible=True)
+        async with self.lock:
+            if self.is_finished():
+                return
+            # Use the account shown in the prompt without auto-registering a deleted account.
+            service = self.service_cls(interaction.user, interaction.guild, user_id=self.user_id)
+            service.botlog.callback(interaction.custom_id, interaction.data)
+            if confirmed:
+                answer = await service.delete_account(self.user_id)
+                self.stop()
+            else:
+                answer = await service.cancel_delete(self.user_id, self.platform, self.list_context)
+            await self.answer(interaction, answer)
+            self.stop()
 
 
 class ConfirmTelegramUnlinkView(BaseView):

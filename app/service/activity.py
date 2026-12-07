@@ -1,0 +1,21 @@
+from app.logic.activity import ActivityLogic
+from app.service.base import BaseService
+
+
+class ActivityService(BaseService):
+    logic_class: type[ActivityLogic] = ActivityLogic
+    logic: ActivityLogic
+
+    async def record_message(self, text: str) -> None:
+        try:
+            count = await self.logic.count_message(text)
+            if count is not None:
+                await self.logic.reward_messages(self.user, self.guild, count)
+        except Exception:
+            self.botlog.logger.exception('Не удалось обработать активность Discord в текстовом канале')
+
+    async def record_voice(self, minutes: int) -> None:
+        try:
+            await self.logic.reward_voice(self.user, self.guild, minutes)
+        except Exception:
+            self.botlog.logger.exception('Не удалось начислить награду за голосовую активность Discord')

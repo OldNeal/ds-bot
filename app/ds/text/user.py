@@ -5,6 +5,12 @@ from app.ds.text.base import BaseText
 
 
 class UserText(BaseText):
+    delete_confirm = (
+        'Удалить аккаунт OldNeal? Данные и игровой прогресс будут удалены без возможности восстановления. '
+        'Если к аккаунту привязан Telegram, он тоже потеряет доступ к этим данным.'
+    )
+    deleted = '✅ Аккаунт удалён. При следующем обращении бот создаст новый аккаунт.'
+
     @staticmethod
     def name(user: AnswerUserBody) -> str:
         telegram = user.telegram

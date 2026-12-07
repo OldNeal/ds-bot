@@ -5,6 +5,6 @@ class RedisKeys:
     GENERAL_USERS = 'general_id'
     DISCORD_USER_FIELD = 'discord:{user_id}'
 
-    ACTIVITY_COOLDOWN = 'act:cd:{tg_id}'
-    ACTIVITY_NGRAM_HISTORY = 'act:hist:{tg_id}'
-    ACTIVITY_MESSAGE_COUNT = 'act:count:{tg_id}'
+    ACTIVITY_COOLDOWN = 'act:discord:cd:{ds_id}'
+    ACTIVITY_NGRAM_HISTORY = 'act:discord:hist:{ds_id}'
+    ACTIVITY_MESSAGE_COUNT = 'act:discord:count:{ds_id}'
