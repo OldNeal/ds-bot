@@ -8,3 +8,4 @@ class RedisKeys:
     ACTIVITY_COOLDOWN = 'act:discord:cd:{ds_id}'
     ACTIVITY_NGRAM_HISTORY = 'act:discord:hist:{ds_id}'
     ACTIVITY_MESSAGE_COUNT = 'act:discord:count:{ds_id}'
+    ACTIVITY_VOICE_MINUTES = 'act:discord:voice:minutes:{ds_id}'

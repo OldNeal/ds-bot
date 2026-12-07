@@ -81,6 +81,27 @@ redis.call('DEL', KEYS[1])
 return {count, 1}
 """
 
+    _VOICE_MINUTES_SCRIPT = """
+local total = redis.call('INCRBY', KEYS[1], ARGV[1])
+if ARGV[3] == '1' then
+    redis.call('DEL', KEYS[1])
+    return total
+end
+
+local limit = tonumber(ARGV[2])
+if total < limit then
+    return 0
+end
+
+local remainder = total % limit
+if remainder == 0 then
+    redis.call('DEL', KEYS[1])
+else
+    redis.call('SET', KEYS[1], remainder)
+end
+return total - remainder
+"""
+
     async def check_and_update(
         self,
         ds_id: int,
@@ -110,3 +131,15 @@ return {count, 1}
             limit,
         )
         return int(result[0]), bool(result[1])
+
+    async def voice_minutes_incr(
+        self, ds_id: int, minutes: int, limit: int, *, flush: bool = False,
+    ) -> int:
+        return int(await self.client.eval(
+            self._VOICE_MINUTES_SCRIPT,
+            1,
+            RedisKeys.ACTIVITY_VOICE_MINUTES.format(ds_id=ds_id),
+            minutes,
+            limit,
+            int(flush),
+        ))

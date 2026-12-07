@@ -63,6 +63,13 @@ class VoiceActivityCog(BaseCog):
         for channel in (before.channel, after.channel):
             if isinstance(channel, VoiceChannel):
                 rewards.extend(self.sync_channel(channel, now))
+
+        if after.channel is None:
+            minutes = sum(minutes for recipient, minutes in rewards if recipient == member)
+            rewards = [(recipient, minutes) for recipient, minutes in rewards if recipient != member]
+            service = self.service_cls(member, member.guild)
+            await service.record_voice(minutes, flush=True)
+
         await self.pay_rewards(rewards)
 
     @Cog.listener()

@@ -9,10 +9,11 @@ from app.logic.base import BaseLogic
 from app.logic.utils import class_decor
 
 
-MESSAGES_PER_REWARD = 1
-COOLDOWN_SECONDS = 1
+MESSAGES_PER_REWARD = 10
+VOICE_MINUTES_PER_REWARD = 10
+COOLDOWN_SECONDS = 60
 HISTORY_SIZE = 20
-HISTORY_TTL_SECONDS = 1
+HISTORY_TTL_SECONDS = 90
 DUPLICATE_SIMILARITY = 0.7
 MIN_UNIQUE_GRAMS = 3
 ACTIVITY_LIMIT_STATUS = 480
@@ -67,7 +68,15 @@ class ActivityLogic(BaseLogic):
             result = await self.client.activity_points(message_count=count, headers=headers)
             self._check_reward_result(result)
 
-    async def reward_voice(self, author: Member | User, guild: Guild | None, minutes: int) -> None:
+    async def reward_voice(
+        self, author: Member | User, guild: Guild | None, minutes: int, *, flush: bool = False,
+    ) -> None:
+        minutes = await self.store.activity.voice_minutes_incr(
+            self.ds_id, minutes, VOICE_MINUTES_PER_REWARD, flush=flush,
+        )
+        if not minutes:
+            return
+
         headers = await self._reward_headers(author, guild)
         if headers is not None:
             result = await self.client.activity_points_voice(voice_minutes=minutes, headers=headers)

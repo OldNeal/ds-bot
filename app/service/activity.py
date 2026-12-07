@@ -14,8 +14,8 @@ class ActivityService(BaseService):
         except Exception:
             self.botlog.logger.exception('Не удалось обработать активность Discord в текстовом канале')
 
-    async def record_voice(self, minutes: int) -> None:
+    async def record_voice(self, minutes: int, *, flush: bool = False) -> None:
         try:
-            await self.logic.reward_voice(self.user, self.guild, minutes)
+            await self.logic.reward_voice(self.user, self.guild, minutes, flush=flush)
         except Exception:
             self.botlog.logger.exception('Не удалось начислить награду за голосовую активность Discord')
