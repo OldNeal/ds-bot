@@ -130,7 +130,9 @@ class SettingsGroupModal(SettingsModal):
 
     def add_text(self, parameter: SettingParametrValidate):
         value = parameter.value
-        if isinstance(value, (dict, list)):
+        if parameter.tag == 'displayed_achievements' and isinstance(value, list):
+            raw = '\n'.join(value)
+        elif isinstance(value, (dict, list)):
             raw = json.dumps(value, ensure_ascii=False)
         else:
             raw = '' if value is None else str(value)

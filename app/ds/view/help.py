@@ -26,10 +26,10 @@ class HelpView(BaseView):
         if settings_options is not None:
             data, types, groups, setting_type, group_tag = settings_options
             if types:
-                self.add_selector('type', 'Тип настроек', types, setting_type, 0,
+                self.add_selector('type', '⚙️ Тип настроек', types, setting_type, 0,
                                   partial(self.select_settings, data, None))
             if groups:
-                self.add_selector('group', 'Группа настроек', groups, group_tag, 1,
+                self.add_selector('group', '🗂️ Группа настроек', groups, group_tag, 1,
                                   partial(self.select_settings, data, setting_type))
         self.add_button_page(
             partial(self.change_page, screen, title, pages, settings_options),
@@ -46,7 +46,7 @@ class HelpView(BaseView):
         select = Select(
             custom_id=f'help:settings:{kind}', placeholder=placeholder, row=row,
             options=[
-                SelectOption(label=entry.name[:100], value=tag, default=tag == selected)
+                SelectOption(label=entry.name[:100], emoji='⚙️', value=tag, default=tag == selected)
                 for tag, entry in entries.items()
             ],
         )

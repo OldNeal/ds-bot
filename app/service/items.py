@@ -1,15 +1,17 @@
 from dataclasses import dataclass
-from math import ceil
+import json
+from uuid import uuid4
 
 from app.core.schemas import AnswerUserBody, ItemInfo
 from app.ds.buttons.items import ItemIKB
 from app.ds.text.items import ItemText
-from app.exception.base import CoreError, PermissionError
+from app.exception.base import BotError, CoreError, PermissionError
 from app.logic.items import ItemLogic
 from app.service.main import BotService
 from app.validate.ds import Answer
+from app.validate.item_action import ItemActionDraft, action_token, item_actions
+from app.validate.item_input import coerce_setting_input
 
-PAGE_SIZE = 10
 MAX_ITEM_VALUE = 2_147_483_647
 
 
@@ -35,6 +37,90 @@ class ItemService(BotService):
     text: type[ItemText] = ItemText
     ikb_cls = ItemIKB
     IKB: ItemIKB
+
+    async def use_selection(self, page: int = 0, notice: str | None = None) -> Answer:
+        self.actor_id()
+        data = await self.logic.items('inventory', max(page, 0))
+        page = data.page.number if data.page else 0
+        pages = max(1, data.page.max if data.page else 1)
+        items = [item for item in data.items if (item.quantity or 0) > 0 and item_actions(item.actions)]
+        return Answer(
+            content=notice or self.text.use_selection(bool(items)),
+            view=self.IKB.use_selection(items=items, page=page, pages=pages), ephemeral=True,
+        )
+
+    async def start_item_use(self, item_id: int, page: int = 0, token: str | None = None, action_page: int = 0) -> Answer:
+        item = await self.logic.item(item_id, 'inventory')
+        stack = next((stack for stack in item.stacks or [] if stack.quantity > 0), None)
+        actions = item_actions(item.actions)
+        if not stack or not actions:
+            raise CoreError('Предмет или действие больше недоступны')
+        if token is None and len(actions) > 1:
+            return Answer(content=self.text.use_actions(item.name),
+                          view=self.IKB.use_actions(item_id=item_id, page=page, actions=actions, action_page=action_page), ephemeral=True)
+        matches = [tag for tag in actions if token is None or action_token(tag) == token]
+        if len(matches) != 1:
+            raise CoreError('Действие больше недоступно')
+        tag = matches[0]
+        draft = ItemActionDraft(id=uuid4().hex, action=tag, stack_id=stack.id, metadata=actions[tag])
+        return self.use_step(item_id, page, draft, self.actor_id())
+
+    def use_step(self, item_id, page, draft, actor_id) -> Answer:
+        return Answer(content=self.text.use_step(draft), view=self.IKB.use_step(
+            item_id=item_id, page=page, draft=draft, actor_id=actor_id,
+        ), ephemeral=True)
+
+    async def use_value(self, item_id, page, draft, actor_id, raw: str | None = None, member=None, option_index=None) -> Answer:
+        if self.actor_id() != actor_id or draft.next_argument is None:
+            raise CoreError('Действие устарело. Откройте предмет заново.')
+        key, parameter = draft.next_argument
+        if raw is None and member is None and option_index is None:
+            if parameter.required:
+                raise CoreError('Этот параметр обязателен')
+            updated = draft.model_copy(update={'skipped': [*draft.skipped, key]})
+        else:
+            try:
+                if parameter.is_user:
+                    value = await self.recipient_id(member=member, oldneal_id=raw if member is None else None)
+                    if value is None or await self.logic.account(value) is None:
+                        raise CoreError('Аккаунт пользователя не найден')
+                else:
+                    options = parameter.options()
+                    if option_index is not None:
+                        if not 0 <= option_index < len(options):
+                            raise ValueError('Недопустимый вариант.')
+                        value = options[option_index][1]
+                    else:
+                        value = coerce_setting_input(raw, parameter)
+                    if parameter.required and isinstance(value, str) and not value.strip():
+                        raise ValueError('Введите значение.')
+                    if (options or parameter.allowed_values is not None) and not any(
+                        type(value) is type(option) and value == option for _, option in options
+                    ):
+                        raise ValueError('Выберите одно из допустимых значений.')
+                    json.dumps(value, allow_nan=False)
+            except (ValueError, TypeError) as error:
+                raise CoreError(str(error) or 'Введите корректное значение') from None
+            updated = draft.model_copy(update={'values': draft.values | {key: value}})
+        return self.use_step(item_id, page, updated, actor_id)
+
+    async def confirm_use(self, item_id, page, draft, actor_id) -> Answer:
+        if self.actor_id() != actor_id or draft.next_argument is not None:
+            raise CoreError('Действие устарело. Откройте предмет заново.', status_code=400)
+        item = await self.logic.item(item_id, 'inventory')
+        current = item_actions(item.actions).get(draft.action)
+        if current != draft.metadata or not any(s.id == draft.stack_id and s.quantity > 0 for s in item.stacks or []):
+            raise CoreError('Предмет или действие изменились. Откройте предмет заново.', status_code=400)
+        arguments = {key: value for key, value in draft.values.items()
+                     if draft.metadata.arguments[key].location == 'arguments'}
+        recipient = next((value for key, value in draft.values.items()
+                          if draft.metadata.arguments[key].location == 'body'), None)
+        result = await self.logic.use(item_id, draft.stack_id, draft.action, arguments, recipient)
+        notice = self.text.used(draft.metadata.button_text, result.item.name)
+        try:
+            return await self.use_selection(page, notice=notice)
+        except BotError:
+            return Answer(content=notice, ephemeral=True)
 
     def actor_id(self):
         if self.logic.user_id is None:
@@ -83,28 +169,19 @@ class ItemService(BotService):
         notice: str | None = None, profile=None,
     ) -> Answer:
         self.actor_id()
-        if query:
-            data = await self.logic.items(source, None)
-            value = query.casefold()
-            matches = [item for item in data.items if
-                       value in item.name.casefold() or value in item.tag.casefold() or value == str(item.item_id)]
-            pages = ceil(len(matches) / PAGE_SIZE)
-            page = min(page, max(0, pages - 1))
-            items = matches[page * PAGE_SIZE:(page + 1) * PAGE_SIZE]
-        else:
-            try:
-                data = await self.logic.items(source, page)
-            except CoreError as error:
-                if not page or error.code != 475:
-                    raise
-                data = await self.logic.items(source, 0)
-            pages = data.page.max if data.page else int(bool(data.items))
-            page = data.page.number if data.page else 0
-            if page and page >= pages:
-                return await self.show_list(
-                    source, max(0, pages - 1), transfer=transfer, notice=notice, profile=profile,
-                )
-            items = data.items
+        try:
+            data = await self.logic.items(source, page, search=query or None)
+        except CoreError as error:
+            if not page or error.code != 475:
+                raise
+            data = await self.logic.items(source, 0, search=query or None)
+        pages = data.page.max if data.page else int(bool(data.items))
+        page = data.page.number if data.page else 0
+        if page and page >= pages:
+            return await self.show_list(
+                source, max(0, pages - 1), query=query, transfer=transfer, notice=notice, profile=profile,
+            )
+        items = data.items
         return Answer(
             content=notice,
             embed=self.text.item_list(items, inventory=source == 'inventory', transfer=transfer),

@@ -152,7 +152,7 @@ class BeyonderUpseqView(BeyonderView):
         self.admin = admin
         if len(choices) > 1:
             options = [(f'✅ {name}' if index == 0 else name, index) for index, name in enumerate(choices)]
-            self.add_select('Путь продвижения', 'upseq_path', options, self.select_path)
+            self.add_select('⚗️ Путь продвижения', 'upseq_path', options, self.select_path)
         self.add_button('✅ Продвинуться', 'confirm_upseq', self.confirm, row=1, style=ButtonStyle.success)
         self.add_button('❌ Отмена', 'cancel_upseq', self.cancel, row=1)
 
@@ -198,7 +198,7 @@ class BeyonderListView(BeyonderView):
         self.wiki_context = wiki_context
         self.list_context = (path_id, source_user_id, wiki_context, page)
         if options:
-            self.add_select('Открыть карточку потустороннего', 'list_card', options, self.open_card)
+            self.add_select('👤 Открыть карточку потустороннего', 'list_card', options, self.open_card)
         self.add_button_page(self.to_page, page, max_page)
         if source_user_id is not None:
             self.add_button('↩️ К карточке потустороннего', 'source_card', self.return_to_card, row=2)

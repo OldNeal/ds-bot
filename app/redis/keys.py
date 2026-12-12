@@ -1,4 +1,7 @@
 class RedisKeys:
+    ACHIEVEMENT_SHOWCASE_LOCK = 'achievement:showcase:lock:{user_id}'
+    TELEGRAM_BRIDGE_STREAM = 'oldneal:telegram-discord:v1:{source_id}:events'
+    TELEGRAM_BRIDGE_POST = 'oldneal:telegram-discord:v1:{source_id}:discord:{target_id}:{post_id}'
     ACCOUNT_LINK_REQUEST = 'account-link:request:{request_id}'
     DISCORD_USERS = 'discord_id'
     DISCORD_SERVERS = 'discord_server_id'

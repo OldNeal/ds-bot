@@ -210,6 +210,11 @@ class BeyonderService(BotService):
     async def wiki_path(self, path_id, wiki_context) -> Answer:
         from app.service.wiki import WikiService
 
-        service = await WikiService.from_discord(self.user, self.guild)
         method, kwargs = wiki_context
+        if method == 'stats_paths':
+            from app.service.stats import StatsService
+
+            service = StatsService(self.user, self.guild, user_id=self.logic.user_id, request_id=self.request_id)
+            return await service.paths(**kwargs)
+        service = await WikiService.from_discord(self.user, self.guild)
         return await getattr(service, method)(path_id=path_id, **kwargs)

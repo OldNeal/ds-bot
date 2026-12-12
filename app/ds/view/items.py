@@ -1,3 +1,5 @@
+from functools import partial
+
 from discord import ButtonStyle, Interaction, SelectOption
 from discord.ui import Button, InputText, Select, UserSelect
 
@@ -7,6 +9,13 @@ from app.ds.text.items import ACTIONS
 from app.ds.view.base import BaseView
 from app.exception.base import CoreError
 from app.service.items import MAX_ITEM_VALUE, ItemService, parse_number
+from app.validate.item_action import action_token, item_actions
+
+ITEM_BUTTON_EMOJI = {
+    'back': '↩️', 'back_to_profile': '👤', 'search': '🔍', 'reset': '🔄',
+    'transfer': '🎁', 'use': '✨', 'give': '➕', 'take': '➖',
+    'open_form': '✏️', 'confirm': '✅', 'cancel': '❌',
+}
 
 
 class ItemView(BaseView):
@@ -17,7 +26,8 @@ class ItemView(BaseView):
         self.timeout = 300
 
     def add_button(self, label, action, callback, *, row=1, style=ButtonStyle.secondary):
-        button = Button(label=label, custom_id=f'items:{action}', row=row, style=style)
+        button = Button(label=label, emoji=ITEM_BUTTON_EMOJI.get(action),
+                        custom_id=f'items:{action}', row=row, style=style)
         button.callback = callback
         self.add_item(button)
 
@@ -35,8 +45,8 @@ class ItemListView(ItemView):
         self.profile = profile
         self.item_names = {item.item_id: item.name for item in items}
         if items:
-            select = Select(placeholder='Выберите предмет', custom_id='items:select_item', row=0, options=[
-                SelectOption(label=item.name[:100], value=str(item.item_id),
+            select = Select(placeholder='📦 Выберите предмет', custom_id='items:select_item', row=0, options=[
+                SelectOption(label=item.name[:100], value=str(item.item_id), emoji=item.emodzi or '📦',
                              description=f'ID {item.item_id}' + (
                                  f' · В наличии {item.quantity}' if item.quantity is not None else ''
                              ))
@@ -49,7 +59,7 @@ class ItemListView(ItemView):
         if query:
             self.add_button('Сбросить поиск', 'reset', self.reset, row=2)
         if profile is not None:
-            self.add_button('← К профилю', 'back_to_profile', self.back_to_profile, row=2)
+            self.add_button('К профилю', 'back_to_profile', self.back_to_profile, row=2)
 
     async def back_to_profile(self, interaction: Interaction):
         await interaction.response.defer(invisible=True)
@@ -108,6 +118,16 @@ class ItemCardView(ItemView):
         self.add_button('Назад', 'back', self.back)
         if source == 'inventory' and item.quantity:
             self.add_button(ACTIONS['transfer'], 'transfer', self.transfer)
+            actions = item_actions(item.actions)
+            if actions and any(stack.quantity > 0 for stack in item.stacks or []):
+                for index, (tag, action) in enumerate(list(actions.items())[:10]):
+                    token = action_token(tag)
+                    button = Button(label=action.button_text.strip()[:80], emoji=action.button_emoji or '✨',
+                                    custom_id=f'items:use:{token}', row=2 + index // 5)
+                    button.callback = partial(self.use, token)
+                    self.add_item(button)
+                if len(actions) > 10:
+                    self.add_button('Все действия', 'use', partial(self.use, None), row=4)
         if admin:
             self.add_action('give')
             self.add_action('take')
@@ -117,6 +137,13 @@ class ItemCardView(ItemView):
 
     async def transfer(self, interaction: Interaction):
         await self.open_transfer_form(interaction, self.item_id, self.item_name)
+
+    async def use(self, token: str | None, interaction: Interaction):
+        await interaction.response.defer(invisible=True)
+        service = self.servise
+        if not isinstance(service, ItemService):
+            service = await ItemService.from_discord(interaction.user, interaction.guild)
+        await self.answer(interaction, ItemService.start_item_use(service, self.item_id, self.page, token))
 
     async def open_action(self, interaction: Interaction):
         action = interaction.custom_id.rsplit(':', 1)[-1]
@@ -135,7 +162,7 @@ class ItemActionView(ItemView):
         self.source = source
         self.quantity = quantity
         self.recipient = recipient
-        users = UserSelect(placeholder='Выберите пользователя Discord', custom_id='items:select_recipient', row=0)
+        users = UserSelect(placeholder='👤 Выберите пользователя Discord', custom_id='items:select_recipient', row=0)
         users.callback = self.select
         self.users = users
         self.add_item(users)

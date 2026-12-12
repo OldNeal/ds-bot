@@ -15,3 +15,6 @@ class MenuService(BotService):
             view=self.IKB.menu(delete_on_open=delete_on_open),
             ephemeral=True,
         )
+
+    def wiki(self) -> Answer:
+        return Answer(content=self.text.wiki(), view=self.IKB.wiki(), ephemeral=True)

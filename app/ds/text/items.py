@@ -8,6 +8,33 @@ RESULTS = {'transfer': 'Передано', 'give': 'Выдано', 'take': 'Из
 
 
 class ItemText(BaseText):
+    @staticmethod
+    def use_selection(has_items: bool) -> str:
+        return 'Выберите предмет для использования.' if has_items else 'На этой странице нет предметов для использования.'
+
+    @classmethod
+    def use_actions(cls, name: str) -> str:
+        return f'Выберите действие для предмета {cls.md(name[:150]).escape()}.'
+
+    @classmethod
+    def use_step(cls, draft) -> str:
+        argument = draft.next_argument
+        if argument:
+            key, parameter = argument
+            prompt = parameter.prompt or f'Укажите «{parameter.name or key}».'
+            content = f'**{cls.md(draft.metadata.button_text).escape()}**\n{cls.md(prompt).escape()}'
+        else:
+            values = '\n'.join(f'• {cls.md(key).escape()}: {cls.md(str(value)[:500]).escape()}'
+                               for key, value in draft.values.items())
+            content = f'Подтвердите действие **{cls.md(draft.metadata.button_text).escape()}**.'
+            if values:
+                content += '\n' + values
+        return content[:2000]
+
+    @classmethod
+    def used(cls, action: str, item_name: str) -> str:
+        return f'✅ Выполнено действие «{cls.md(action).escape()}» для {cls.md(item_name).escape()}.'
+
     @classmethod
     def item_list(cls, items: list[ItemInfo], *, inventory: bool, transfer: bool) -> Embed:
         title = '🎒 Инвентарь' if inventory else '📦 Предметы'
@@ -17,7 +44,7 @@ class ItemText(BaseText):
         for item in items:
             name = cls.md(item.name[:120]).escape()
             item_id = cls.md(str(item.item_id)).code()
-            line = f'• {name} · ID {item_id}'
+            line = f'{item.emodzi or "📦"} {name} · ID {item_id}'
             if item.quantity is not None:
                 line += f' · {item.quantity} шт.'
             lines.append(line)
@@ -47,7 +74,7 @@ class ItemText(BaseText):
 
     @classmethod
     def confirmation(cls, action: str, quantity: int, item: ItemInfo, recipient: AnswerUserBody) -> str:
-        item_name = cls.md(item.name[:150]).escape()
+        item_name = f'{item.emodzi or "📦"} {cls.md(item.name[:150]).escape()}'
         recipient_name = cls.md((recipient.name or 'Аккаунт')[:100]).escape()
         return (
             f'**{ACTIONS[action]} {quantity} × {item_name}**\n'
@@ -57,4 +84,4 @@ class ItemText(BaseText):
     @classmethod
     def changed(cls, action: str, quantity: int, item: ItemInfo) -> str:
         name = cls.md(item.name[:150]).escape()
-        return f'{RESULTS[action]} {quantity} × {name}.'
+        return f'{RESULTS[action]} {quantity} × {item.emodzi or "📦"} {name}.'

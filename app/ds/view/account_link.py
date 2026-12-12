@@ -15,7 +15,7 @@ class AccountLinkView(BaseView):
         self.requires_code = requires_code
         confirm = Button(
             label='Согласен на удаление, ввести код' if requires_code else 'Согласен на удаление аккаунта',
-            style=ButtonStyle.danger,
+            emoji='🗑️', style=ButtonStyle.danger,
             custom_id=f'account_link:confirm:{request_id}',
         )
         confirm.callback = self.confirm
@@ -23,12 +23,12 @@ class AccountLinkView(BaseView):
             self.add_item(confirm)
         close = Button(
             label='Отменить' if initiator else 'Отклонить',
-            style=ButtonStyle.secondary,
+            emoji='❌', style=ButtonStyle.secondary,
             custom_id=f'account_link:close:{request_id}',
         )
         close.callback = self.close_request
         self.add_item(close)
-        refresh = Button(label='Обновить статус', custom_id=f'account_link:refresh:{request_id}')
+        refresh = Button(label='Обновить статус', emoji='🔄', custom_id=f'account_link:refresh:{request_id}')
         refresh.callback = self.refresh_status
         self.add_item(refresh)
 
@@ -63,7 +63,7 @@ class FinalLinkView(BaseView):
         self.code = code
         self.lock = Lock()
         button = Button(
-            label='Подтвердить удаление и завершить',
+            label='Подтвердить удаление и завершить', emoji='✅',
             style=ButtonStyle.danger,
             custom_id=f'account_link:finish:{request_id}',
         )
@@ -86,7 +86,7 @@ class LinkSettingsView(BaseView):
         self.timeout = 600
         self.blocked = blocked
         create = Button(
-            label='Привязать аккаунт', style=ButtonStyle.primary,
+            label='Привязать аккаунт', emoji='🔗', style=ButtonStyle.primary,
             custom_id='account_link:start',
         )
         create.callback = self.start
@@ -94,6 +94,7 @@ class LinkSettingsView(BaseView):
         if blocked is not None:
             toggle = Button(
                 label='Разрешить коды привязки' if blocked else 'Запретить коды привязки',
+                emoji='🔓' if blocked else '🔒',
                 custom_id='account_link:toggle_codes',
             )
             toggle.callback = self.change

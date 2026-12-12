@@ -36,6 +36,9 @@ class Settings:
     redis_port = int(os.getenv('redis_port', 6379))
     redis_password = os.getenv('redis_password')
 
+    telegram_bridge_source_id = int(os.getenv('telegram_bridge_source_id') or '0')
+    telegram_bridge_target_id = int(os.getenv('telegram_bridge_target_id') or '0')
+
     docs_url = os.getenv('docs_url') or 'https://oldneal.github.io/docs/'
     news_url = os.getenv('news_url') or 'https://t.me/oldneal'
     privacy_url = urljoin(docs_url.rstrip('/') + '/', os.getenv('privacy_url') or 'documents/privacy/')

@@ -94,6 +94,8 @@ def parameter_options(parameter: SettingParametrValidate) -> list:
 
 
 def text_value(raw: str, parameter: SettingParametrValidate) -> Any:
+    if parameter.tag == 'displayed_achievements':
+        return [line.strip() for line in raw.splitlines() if line.strip()]
     kind = (parameter.value_type or parameter.type_).lower()
     example = parameter.value if parameter.value is not None else parameter.default_value
     try:

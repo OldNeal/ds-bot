@@ -1,9 +1,10 @@
 from discord import Interaction
 from discord.ui import Button
 
-from app.core.schemas import AnswerBaseInfo
+from app.core.schemas import AnswerProfileInfo
 from app.ds.buttons.beyonder import BeyonderIKB
 from app.ds.text.info import InfoText
+from app.ds.view.achievement import add_achievement_button
 from app.ds.view.user import add_profile_button
 from app.service.user import UserListContext
 from app.logic.info import InfoLogic
@@ -31,7 +32,7 @@ class InfoService(BaseService):
         )
 
     def card(
-        self, data: AnswerBaseInfo, *, platform: str | None = None,
+        self, data: AnswerProfileInfo, *, platform: str | None = None,
         list_context: UserListContext | None = None,
         beyonder_list_context=None,
     ) -> Answer:
@@ -41,6 +42,7 @@ class InfoService(BaseService):
             inventory = Button(label='Инвентарь', emoji='🎒', row=0)
             inventory.callback = self.open_inventory
             view.add_item(inventory)
+            add_achievement_button(view)
         add_profile_button(view, user_id, platform, list_context)
         return Answer(
             embed=self.text.render(data),

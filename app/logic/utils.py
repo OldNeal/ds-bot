@@ -3,7 +3,7 @@ from functools import wraps
 from httpx2 import ConnectError
 
 from app.exception.base import CoreError, CoreTimeoutError
-from app.core.schemas import BaseExceptionResponse
+from app.core.schemas import BaseExceptionResponse, HTTPValidationError
 
 def class_decor(cls):
     for name, method in cls.__dict__.items():
@@ -20,6 +20,8 @@ def core_error_decor(func):
                 result = await func(*args, **kwargs)
                 if type(result) == BaseExceptionResponse:
                     raise CoreError(result.message, status_code=result.status_code)
+                if isinstance(result, HTTPValidationError):
+                    raise CoreError('Core отклонил параметры запроса', status_code=422)
                 return result
             except ConnectError:
                 raise CoreTimeoutError('CORE не работает')
@@ -31,6 +33,8 @@ def core_error_decor(func):
                 result = func(*args, **kwargs)
                 if type(result) == BaseExceptionResponse:
                     raise CoreError(result.message, status_code=result.status_code)
+                if isinstance(result, HTTPValidationError):
+                    raise CoreError('Core отклонил параметры запроса', status_code=422)
                 return result
             except ConnectError:
                 raise CoreTimeoutError('CORE не работает')

@@ -1,0 +1,102 @@
+from discord import Interaction, SelectOption
+from discord.ui import Button, Select
+
+from app.core.schemas import ItemInfo
+from app.ds.view.base import BaseView
+from app.exception.base import CoreError
+from app.validate.shop import has_free_price, offer_token, price_token
+
+
+class ShopView(BaseView):
+    def __init__(self, service_cls, ds_id, **kwargs):
+        super().__init__(service_cls, ds_id, **kwargs)
+        self.timeout = 300
+
+    def back_button(self):
+        button = Button(label='К товарам', emoji='↩️', custom_id='shop:back', row=2)
+        button.callback = self.back
+        self.add_item(button)
+
+    async def back(self, interaction: Interaction):
+        await interaction.response.defer(invisible=True)
+        await self.answer(interaction, self.servise.show(self.page))
+
+
+class ShopCatalogView(ShopView):
+    def add_items(self, offers, page, pages):
+        self.page = page
+        if offers:
+            options = []
+            for offer in offers:
+                marker = ('⛔ ' if offer.availability.blocked_by else '') + ('🎁 ' if has_free_price(offer) else '')
+                options.append(SelectOption(label=(marker + offer.item.name)[:100] or 'Товар',
+                                            emoji=offer.item.emodzi or '📦', value=offer_token(offer.code)))
+            select = Select(placeholder='🛍️ Выберите товар', custom_id='shop:offer', options=options, row=0)
+            select.callback = self.select
+            self.add_item(select)
+        self.add_button_page(self.to_page, page, pages)
+        button = Button(label='В меню', emoji='↩️', custom_id='shop:menu', row=2)
+        button.callback = self.menu
+        self.add_item(button)
+
+    async def select(self, interaction: Interaction):
+        await interaction.response.defer(invisible=True)
+        await self.answer(interaction, self.servise.offer(interaction.data['values'][0], self.page))
+
+    async def to_page(self, interaction: Interaction):
+        await interaction.response.defer(invisible=True)
+        await self.answer(interaction, self.servise.show(self.parse_page(interaction.custom_id)))
+
+    async def menu(self, interaction: Interaction):
+        await interaction.response.defer(invisible=True)
+        await self.answer(interaction, self.servise.menu())
+
+
+class ShopOfferView(ShopView):
+    def add_items(self, offer, page, price_page):
+        self.page = page
+        self.token = offer_token(offer.code)
+        self.closed = False
+        options = []
+        if not offer.availability.blocked_by:
+            for price, items in offer.prices.items():
+                parts = [ItemInfo.model_validate(item) for item in items]
+                label = ', '.join(f'{item.emodzi or "📦"} {item.name} × {item.quantity or 1}' for item in parts)
+                options.append(SelectOption(label=(label or '🎁 Получить бесплатно')[:100],
+                                            value=price_token(offer, price, items)))
+        pages = max(1, (len(options) + 24) // 25)
+        self.price_page = max(0, min(price_page, pages - 1))
+        if options:
+            select = Select(placeholder='💰 Выберите цену и купите', custom_id='shop:buy',
+                            options=options[self.price_page * 25:(self.price_page + 1) * 25], row=0)
+            select.callback = self.buy
+            self.add_item(select)
+        self.add_button_page(self.to_price_page, self.price_page, pages, row=1)
+        self.page = page
+        self.back_button()
+
+    async def to_price_page(self, interaction: Interaction):
+        await interaction.response.defer(invisible=True)
+        await self.answer(interaction, self.servise.offer(
+            self.token, self.page, self.parse_page(interaction.custom_id),
+        ))
+
+    async def buy(self, interaction: Interaction):
+        if self.closed:
+            await interaction.response.send_message('Покупка уже обрабатывается.', ephemeral=True)
+            return
+        self.closed = True
+        await interaction.response.defer(invisible=True)
+        try:
+            answer = await self.servise.buy(interaction.data['values'][0], self.page)
+        except CoreError as error:
+            if isinstance(error.code, int) and 400 <= error.code < 500:
+                self.closed = False
+            raise
+        await self.answer(interaction, answer)
+
+
+class ShopResultView(ShopView):
+    def add_items(self, page):
+        self.page = page
+        self.back_button()

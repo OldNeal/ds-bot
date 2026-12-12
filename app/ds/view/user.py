@@ -35,7 +35,7 @@ class UsersView(BaseView):
         self.criteria = criteria
         if data.users:
             users = Select(
-                custom_id='user:select_profile', placeholder='Выберите аккаунт', row=0,
+                custom_id='user:select_profile', placeholder='👤 Выберите аккаунт', row=0,
                 options=[
                     SelectOption(
                         label=f'{user.emodzi or "👤"} {UserService.text.name(user)[:24]}',
@@ -53,7 +53,7 @@ class UsersView(BaseView):
         search.callback = self.open_search
         self.add_item(search)
         if criteria:
-            reset = Button(label='Сбросить поиск', row=3, custom_id='user:reset_search')
+            reset = Button(label='Сбросить поиск', emoji='🔄', row=3, custom_id='user:reset_search')
             reset.callback = self.reset
             self.add_item(reset)
 
@@ -86,7 +86,7 @@ class UserProfileView(BaseView):
             for key, label in (('telegram', 'Telegram'), ('discord', 'Discord')):
                 selected = key == platform
                 button = Button(
-                    label=label, emoji='✅' if selected else None, disabled=selected, row=0,
+                    label=label, emoji='✅' if selected else '🔗', disabled=selected, row=0,
                     style=ButtonStyle.primary if selected else ButtonStyle.secondary,
                     custom_id=f'user:platform:{key}',
                 )
@@ -113,12 +113,12 @@ class UserProfileView(BaseView):
             delete.callback = self.prepare_delete
             self.add_item(delete)
         if list_context is not None:
-            back = Button(label='К списку', row=2, custom_id='user:back')
+            back = Button(label='К списку', emoji='↩️', row=2, custom_id='user:back')
             back.callback = self.back
             self.add_item(back)
         if platform == 'telegram' and user.telegram and user.discord and user.discord.ds_id == self.ds_id:
             self.telegram_id = user.telegram.tg_id
-            unlink = Button(label='Отвязать Telegram', style=ButtonStyle.danger, row=3, custom_id='user:prepare_unlink')
+            unlink = Button(label='Отвязать Telegram', emoji='🔓', style=ButtonStyle.danger, row=3, custom_id='user:prepare_unlink')
             unlink.callback = self.prepare_unlink
             self.add_item(unlink)
 
@@ -181,10 +181,10 @@ class ConfirmAccountDeleteView(BaseView):
         self.platform = platform
         self.list_context = list_context
         self.lock = Lock()
-        confirm = Button(label='Да, удалить', style=ButtonStyle.danger, custom_id='user:confirm_delete')
+        confirm = Button(label='Да, удалить', emoji='🗑️', style=ButtonStyle.danger, custom_id='user:confirm_delete')
         confirm.callback = self.confirm
         self.add_item(confirm)
-        cancel = Button(label='Отмена', custom_id='user:cancel_delete')
+        cancel = Button(label='Отмена', emoji='❌', custom_id='user:cancel_delete')
         cancel.callback = self.cancel
         self.add_item(cancel)
 
@@ -223,10 +223,10 @@ class ConfirmTelegramUnlinkView(BaseView):
         self.tg_id = tg_id
         self.list_context = list_context
         self.lock = Lock()
-        confirm = Button(label='Отвязать', style=ButtonStyle.danger, custom_id='user:confirm_unlink')
+        confirm = Button(label='Отвязать', emoji='🔓', style=ButtonStyle.danger, custom_id='user:confirm_unlink')
         confirm.callback = self.confirm
         self.add_item(confirm)
-        cancel = Button(label='Отмена', custom_id='user:cancel_unlink')
+        cancel = Button(label='Отмена', emoji='❌', custom_id='user:cancel_unlink')
         cancel.callback = self.cancel
         self.add_item(cancel)
 
@@ -262,16 +262,17 @@ class UserSettingsView(BaseView):
         options = []
         for group in snapshot.data.settings.groups:
             if snapshot.editable_parameters(group):
-                options.append(SelectOption(label=group.name[:100], value=f'group:{group.tag}'))
-        options.append(SelectOption(label='JSON', value='json'))
-        select = Select(placeholder='Выберите группу настроек', options=options, row=0)
+                options.append(SelectOption(label=group.name[:100], emoji='⚙️', value=f'group:{group.tag}'))
+        options.append(SelectOption(label='JSON', emoji='📄', value='json'))
+        select = Select(placeholder='⚙️ Выберите группу настроек', options=options, row=0)
         select.callback = self.open_group
         self.add_item(select)
-        self.add_button('Сбросить настройки', self.open_reset, row=1, style=ButtonStyle.danger)
-        self.add_button('К аккаунту', self.open_profile, row=1)
+        self.add_button('Витрина достижений', self.open_showcase, emoji='🏆', row=1)
+        self.add_button('Сбросить настройки', self.open_reset, emoji='🔄', row=1, style=ButtonStyle.danger)
+        self.add_button('К аккаунту', self.open_profile, emoji='↩️', row=1)
 
-    def add_button(self, label, callback, *, row, style=ButtonStyle.secondary):
-        button = Button(label=label, row=row, style=style)
+    def add_button(self, label, callback, *, emoji, row, style=ButtonStyle.secondary):
+        button = Button(label=label, emoji=emoji, row=row, style=style)
         button.callback = callback
         self.add_item(button)
 
@@ -309,6 +310,14 @@ class UserSettingsView(BaseView):
                 raise UserSettingsEditorExpiredError() from None
             modal.view = replacement
             self.stop()
+
+    async def open_showcase(self, interaction: Interaction):
+        from app.service.achievement import AchievementService
+
+        await interaction.response.defer(invisible=True)
+        service = await AchievementService.from_discord(interaction.user, interaction.guild)
+        await self.answer(interaction, service.showcase())
+        self.stop()
 
     async def open_reset(self, interaction: Interaction):
         service = await self.service_cls.from_discord(interaction.user, interaction.guild)

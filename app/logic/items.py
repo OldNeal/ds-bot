@@ -6,6 +6,13 @@ from app.logic.utils import class_decor
 
 @class_decor
 class ItemLogic(BaseLogic):
+    async def use(self, item_id: int, stack_id: int, action: str, arguments: dict, purpose_user_id: int | None):
+        result = await self.client.item_use(schemas.QueryItemUse(
+            item_id=item_id, stack_id=stack_id, action=action,
+            arguments=arguments, purpose_user_id=purpose_user_id,
+        ))
+        return result
+
     async def account(self, user_id: int):
         result = await self.client.user_search(purpose_user_id=user_id)
         if isinstance(result, schemas.BaseExceptionResponse):
@@ -14,14 +21,12 @@ class ItemLogic(BaseLogic):
             raise CoreError('Core не смог найти аккаунт')
         return next((user for user in result.users if user.user_id == user_id), None)
 
-    async def items(self, source: str, page: int | None, user_id: int | None = None):
+    async def items(self, source: str, page: int | None, user_id: int | None = None, search: str | None = None):
         result = (
-            await self.client.item_inventory(purpose_user_id=user_id, page=page, per_page=10)
+            await self.client.item_inventory(purpose_user_id=user_id, page=page, per_page=10, search=search)
             if source == 'inventory'
-            else await self.client.item_list(page=page, per_page=10)
+            else await self.client.item_list(page=page, per_page=10, search=search)
         )
-        if isinstance(result, schemas.HTTPValidationError):
-            raise CoreError('Core отклонил запрос списка предметов')
         return result
 
     async def item(self, item_id: int, source: str):
@@ -30,8 +35,6 @@ class ItemLogic(BaseLogic):
             if source == 'inventory'
             else await self.client.item_info(item_id)
         )
-        if isinstance(result, schemas.HTTPValidationError):
-            raise CoreError('Недопустимый ID предмета')
         return result
 
     async def change(self, action: str, item_id: int, quantity: int, recipient_id: int):
@@ -41,6 +44,4 @@ class ItemLogic(BaseLogic):
         else:
             method = self.client.item_give if action == 'give' else self.client.item_take
             result = await method(schemas.QueryItemChange(**data), headers={'is_admin': 'true', 'notify_recipient': 'false'})
-        if isinstance(result, schemas.HTTPValidationError):
-            raise CoreError('Core отклонил параметры операции')
         return result

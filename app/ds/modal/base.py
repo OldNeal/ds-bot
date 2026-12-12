@@ -17,6 +17,7 @@ Service = TypeVar('Service', bound='BaseService')
 
 class ServiceModal(Generic[Service]):
     update_message = False
+    ephemeral: bool | None = None
 
     def __init__(self, *, title: str, service_cls: type[Service], ds_id: int, timeout: float = 300):
         super().__init__(title=title, timeout=timeout)
@@ -31,7 +32,8 @@ class ServiceModal(Generic[Service]):
         service = await self.service_cls.from_discord(interaction.user, interaction.guild)
         if not self.update_message:
             await interaction.response.defer(
-                ephemeral=service.response_ephemeral(), invisible=False,
+                ephemeral=service.response_ephemeral() if self.ephemeral is None else self.ephemeral,
+                invisible=False,
             )
         await self.submit(interaction, service)
 
@@ -54,7 +56,7 @@ class ServiceModal(Generic[Service]):
             ephemeral = True
             if interaction.user.id == self.ds_id:
                 service = await self.service_cls.from_discord(interaction.user, interaction.guild)
-                ephemeral = service.response_ephemeral()
+                ephemeral = service.response_ephemeral() if self.ephemeral is None else self.ephemeral
             await interaction.respond(message, ephemeral=ephemeral)
         if not isinstance(error, BotError):
             raise error

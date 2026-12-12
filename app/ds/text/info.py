@@ -1,13 +1,13 @@
 from discord import Embed
 
-from app.core.schemas import AnswerBaseInfo
+from app.core.schemas import AnswerProfileInfo
 from app.ds.text.base import BaseText
 from app.ds.text.beyonder import BeyonderText
 
 
 class InfoText(BaseText):
     @classmethod
-    def render(cls, data: AnswerBaseInfo) -> Embed:
+    def render(cls, data: AnswerProfileInfo) -> Embed:
         user = data.purpose or data.user
         discord = user.discord
         name = cls.md(BeyonderText.user_name(user)).escape()
@@ -45,8 +45,15 @@ class InfoText(BaseText):
         else:
             lines.append('🔮 Обычный смертный')
 
-        return Embed(
+        embed = Embed(
             title=f'{user.emodzi or "🪪"} {name}',
             description='\n'.join(lines),
             color=cls.old_neal_color(),
         )
+        if data.achievements:
+            achievements = '\n'.join(
+                f'{achievement.emodzi or "🏅"} {cls.md(achievement.name).escape()}'
+                for achievement in data.achievements
+            )
+            embed.add_field(name='🏆 Достижения', value=achievements[:1024], inline=False)
+        return embed

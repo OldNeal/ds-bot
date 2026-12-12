@@ -36,22 +36,22 @@ class WikiView(BaseView):
 
     def create_path_select(self, paths: list[AnswerPathInfo], path_name: str | None = None):
         return Select(
-                placeholder='⚗️ Выберите путь' if path_name is None else path_name.title(),
-                options=[SelectOption(label=p.name, value=str(p.path_id)) for p in paths],
+                placeholder='⚗️ Выберите путь' if path_name is None else f'⚗️ {path_name.title()}'[:150],
+                options=[SelectOption(label=p.name, emoji='⚗️', value=str(p.path_id)) for p in paths],
                 custom_id='select_path'
             )
     
     def create_ga_select(self, gas: list[AnswerGAInfo] | None, ga_name: str | None = None):
         return Select(
-                placeholder='⛩️ Выберите ВД' if ga_name is None else ga_name.title(),
-                options=[SelectOption(label=g.name, value=str(g.ga_id)) for g in gas],
+                placeholder='⛩️ Выберите ВД' if ga_name is None else f'⛩️ {ga_name.title()}'[:150],
+                options=[SelectOption(label=g.name, emoji='⛩️', value=str(g.ga_id)) for g in gas],
                 custom_id='select_ga'
             )
 
     def create_group_select(self, groups: list[str], group: str | None = None, noticy: str = 'путей'):
         return Select(
-            placeholder=f'🗃️ Выберите группу {noticy}' if group is None else group.title(),
-            options=[SelectOption(label=g.title(), value=g) for g in groups],
+            placeholder=f'🗃️ Выберите группу {noticy}' if group is None else f'🗃️ {group.title()}'[:150],
+            options=[SelectOption(label=g.title(), emoji='🗃️', value=g) for g in groups],
             custom_id='select_group'
         )
 
