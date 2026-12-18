@@ -32,6 +32,8 @@ class MessageSender:
 
     @staticmethod
     def notification_text(kind: str, payload: dict[str, str]) -> str:
+        if kind == 'achievement':
+            return MessageText.achievement(payload)
         if kind == 'limit-exhausted':
             return MessageText.limit_exhausted(payload)
         if kind == 'get-activity-point':

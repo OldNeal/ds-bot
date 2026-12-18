@@ -3,6 +3,14 @@ from app.ds.text.base import BaseText
 
 class MessageText(BaseText):
     @classmethod
+    def achievement(cls, payload: dict[str, str]) -> str:
+        emodzi = cls.md(payload['emodzi']).escape()
+        name = cls.md(payload['name']).escape()
+        rewards = cls.md(payload['rewards']).escape()
+        text = f'🏆 Получено достижение: {emodzi} {name}'
+        return f'{text}\n\nНаграды:\n{rewards}' if rewards else text
+
+    @classmethod
     def limit_exhausted(cls, payload: dict[str, str]) -> str:
         label = {
             'activity_points': 'очков активности за сообщения и голосовую активность',
