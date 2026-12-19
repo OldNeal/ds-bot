@@ -12,6 +12,6 @@ class ShopLogic(BaseLogic):
         result = await self.client.shop_list()
         return result
 
-    async def buy(self, code: str, price: str):
-        result = await self.client.shop_buy(self.schemas.ShopBuy(price=price, quantity=1), code=code)
+    async def buy(self, code: str, price: str, quantity: int = 1):
+        result = await self.client.shop_buy(self.schemas.ShopBuy(price=price, quantity=quantity), code=code)
         return result

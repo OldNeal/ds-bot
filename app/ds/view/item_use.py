@@ -80,11 +80,13 @@ class ItemUseActionsView(ItemUseView):
 
 
 class ItemUseStepView(ItemUseView):
-    def add_items(self, item_id, page, draft, actor_id):
+    def add_items(self, item_id, page, draft, actor_id, maximum=1):
         self.item_id, self.page, self.draft, self.actor_id = item_id, page, draft, actor_id
         self.closed = False
         argument = draft.next_argument
-        if argument:
+        if maximum > 1:
+            self.button('Указать количество', 'quantity', self.quantity, row=1, style=ButtonStyle.primary)
+        elif argument:
             key, parameter = argument
             if parameter.is_user:
                 select = UserSelect(placeholder='👤 Выберите пользователя Discord', custom_id='item_use:user', row=0)
@@ -105,6 +107,11 @@ class ItemUseStepView(ItemUseView):
         else:
             self.button('Подтвердить', 'confirm', self.confirm, row=1, style=ButtonStyle.primary)
         self.button('Отмена', 'cancel', self.cancel)
+
+    async def quantity(self, interaction: Interaction):
+        if self.closed:
+            raise CoreError('Этот шаг уже закрыт. Откройте предмет заново.')
+        await interaction.response.send_modal(ItemUseQuantityModal(self))
 
     def claim(self):
         if self.closed:
@@ -185,6 +192,26 @@ class ItemUseInputModal(BaseModal):
         try:
             answer = await service.use_value(self.view.item_id, self.view.page, self.view.draft,
                                              self.view.actor_id, raw=(self.value.value or '').strip())
+        except CoreError:
+            self.view.closed = False
+            raise
+        await self.answer(interaction, answer)
+
+
+class ItemUseQuantityModal(BaseModal):
+    update_message = True
+
+    def __init__(self, view):
+        super().__init__(title='Количество предметов', service_cls=view.service_cls, ds_id=view.ds_id)
+        self.view = view
+        self.value = InputText(label='Количество', max_length=10, value='1')
+        self.add_item(self.value)
+
+    async def submit(self, interaction: Interaction, service):
+        self.view.claim()
+        try:
+            answer = await service.use_quantity(self.view.item_id, self.view.page, self.view.draft,
+                                                self.view.actor_id, self.value.value or '')
         except CoreError:
             self.view.closed = False
             raise

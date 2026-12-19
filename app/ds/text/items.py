@@ -17,7 +17,9 @@ class ItemText(BaseText):
         return f'Выберите действие для предмета {cls.md(name[:150]).escape()}.'
 
     @classmethod
-    def use_step(cls, draft) -> str:
+    def use_step(cls, draft, maximum=1) -> str:
+        if maximum > 1:
+            return f'Укажите количество предметов для применения (от 1 до {maximum}).'
         argument = draft.next_argument
         if argument:
             key, parameter = argument
@@ -29,11 +31,11 @@ class ItemText(BaseText):
             content = f'Подтвердите действие **{cls.md(draft.metadata.button_text).escape()}**.'
             if values:
                 content += '\n' + values
-        return content[:2000]
+        return (f'Количество: {draft.quantity}\n' + content)[:2000]
 
     @classmethod
-    def used(cls, action: str, item_name: str) -> str:
-        return f'✅ Выполнено действие «{cls.md(action).escape()}» для {cls.md(item_name).escape()}.'
+    def used(cls, action: str, item_name: str, quantity: int = 1) -> str:
+        return f'✅ Выполнено действие «{cls.md(action).escape()}» для {cls.md(item_name).escape()} × {quantity}.'
 
     @classmethod
     def item_list(cls, items: list[ItemInfo], *, inventory: bool, transfer: bool) -> Embed:

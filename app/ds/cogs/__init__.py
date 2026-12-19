@@ -8,6 +8,7 @@ from .info import InfoCog
 from .items import ItemCog
 from .menu import MenuCog
 from .promocode import PromoCodeCog
+from .ping import PingCog
 from .shop import ShopCog
 from .stats import StatsCog
 from .user import UserCog
@@ -16,5 +17,5 @@ from .wiki import WikiCog
 
 cogs = [
     AchievementCog, MainCog, WikiCog, InfoCog, AccountLinkCog, BeyonderCog, ItemCog, UserCog,
-    MenuCog, HelpCog, ShopCog, StatsCog, ActivityCog, VoiceActivityCog, PromoCodeCog,
+    MenuCog, HelpCog, ShopCog, StatsCog, ActivityCog, VoiceActivityCog, PromoCodeCog, PingCog,
 ]

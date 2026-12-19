@@ -974,6 +974,7 @@ class QueryItemUse(pydantic.BaseModel):
     purpose_user_id: typing.Optional[int | None] = None
     item_id: int
     stack_id: int
+    quantity: int = 1
     arguments: typing.Optional[dict[str, typing.Any]] = None
 
 

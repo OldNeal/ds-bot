@@ -2,6 +2,11 @@ import hashlib
 import json
 
 from app.core.schemas import ItemInfo, ShopOffer
+from app.validate.item_quantity import MAX_ITEM_VALUE
+
+
+def purchase_limit(offer: ShopOffer) -> int:
+    return min((MAX_ITEM_VALUE, *offer.availability.remaining.values()))
 
 
 def offer_token(code: str) -> str:

@@ -11,8 +11,7 @@ from app.service.main import BotService
 from app.validate.ds import Answer
 from app.validate.item_action import ItemActionDraft, action_token, item_actions
 from app.validate.item_input import coerce_setting_input
-
-MAX_ITEM_VALUE = 2_147_483_647
+from app.validate.item_quantity import MAX_ITEM_VALUE, parse_number
 
 
 @dataclass(frozen=True)
@@ -51,7 +50,7 @@ class ItemService(BotService):
 
     async def start_item_use(self, item_id: int, page: int = 0, token: str | None = None, action_page: int = 0) -> Answer:
         item = await self.logic.item(item_id, 'inventory')
-        stack = next((stack for stack in item.stacks or [] if stack.quantity > 0), None)
+        stack = max((stack for stack in item.stacks or [] if stack.quantity > 0), key=lambda stack: stack.quantity, default=None)
         actions = item_actions(item.actions)
         if not stack or not actions:
             raise CoreError('Предмет или действие больше недоступны')
@@ -63,12 +62,25 @@ class ItemService(BotService):
             raise CoreError('Действие больше недоступно')
         tag = matches[0]
         draft = ItemActionDraft(id=uuid4().hex, action=tag, stack_id=stack.id, metadata=actions[tag])
-        return self.use_step(item_id, page, draft, self.actor_id())
+        return self.use_step(item_id, page, draft, self.actor_id(), maximum=min(MAX_ITEM_VALUE, stack.quantity))
 
-    def use_step(self, item_id, page, draft, actor_id) -> Answer:
-        return Answer(content=self.text.use_step(draft), view=self.IKB.use_step(
-            item_id=item_id, page=page, draft=draft, actor_id=actor_id,
+    def use_step(self, item_id, page, draft, actor_id, maximum=1) -> Answer:
+        return Answer(content=self.text.use_step(draft, maximum), view=self.IKB.use_step(
+            item_id=item_id, page=page, draft=draft, actor_id=actor_id, maximum=maximum,
         ), ephemeral=True)
+
+    async def use_quantity(self, item_id, page, draft, actor_id, raw):
+        if self.actor_id() != actor_id:
+            raise CoreError('Действие устарело. Откройте предмет заново.')
+        item = await self.logic.item(item_id, 'inventory')
+        if item_actions(item.actions).get(draft.action) != draft.metadata:
+            raise CoreError('Действие больше недоступно')
+        stack = max((stack for stack in item.stacks or [] if stack.quantity > 0), key=lambda stack: stack.quantity, default=None)
+        if stack is None:
+            raise CoreError('Предмет больше недоступен')
+        quantity = parse_number(raw, min(MAX_ITEM_VALUE, stack.quantity))
+        updated = draft.model_copy(update={'stack_id': stack.id, 'quantity': quantity})
+        return self.use_step(item_id, page, updated, actor_id)
 
     async def use_value(self, item_id, page, draft, actor_id, raw: str | None = None, member=None, option_index=None) -> Answer:
         if self.actor_id() != actor_id or draft.next_argument is None:
@@ -109,14 +121,14 @@ class ItemService(BotService):
             raise CoreError('Действие устарело. Откройте предмет заново.', status_code=400)
         item = await self.logic.item(item_id, 'inventory')
         current = item_actions(item.actions).get(draft.action)
-        if current != draft.metadata or not any(s.id == draft.stack_id and s.quantity > 0 for s in item.stacks or []):
+        if current != draft.metadata or not any(s.id == draft.stack_id and s.quantity >= draft.quantity for s in item.stacks or []):
             raise CoreError('Предмет или действие изменились. Откройте предмет заново.', status_code=400)
         arguments = {key: value for key, value in draft.values.items()
                      if draft.metadata.arguments[key].location == 'arguments'}
         recipient = next((value for key, value in draft.values.items()
                           if draft.metadata.arguments[key].location == 'body'), None)
-        result = await self.logic.use(item_id, draft.stack_id, draft.action, arguments, recipient)
-        notice = self.text.used(draft.metadata.button_text, result.item.name)
+        result = await self.logic.use(item_id, draft.stack_id, draft.action, arguments, recipient, draft.quantity)
+        notice = self.text.used(draft.metadata.button_text, result.item.name, draft.quantity)
         try:
             return await self.use_selection(page, notice=notice)
         except BotError:
@@ -235,13 +247,3 @@ class ItemService(BotService):
             view=self.IKB.confirm(actor_id=self.actor_id(), request=request, preview=preview),
             ephemeral=True,
         )
-
-
-def parse_number(value: str, maximum: int):
-    value = value.strip()
-    if not value.isascii() or not value.isdecimal() or len(value) > len(str(maximum)):
-        raise CoreError('Введите корректное положительное число')
-    number = int(value)
-    if not 0 < number <= maximum:
-        raise CoreError('Число вне допустимого диапазона')
-    return number

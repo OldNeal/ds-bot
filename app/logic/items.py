@@ -6,10 +6,10 @@ from app.logic.utils import class_decor
 
 @class_decor
 class ItemLogic(BaseLogic):
-    async def use(self, item_id: int, stack_id: int, action: str, arguments: dict, purpose_user_id: int | None):
+    async def use(self, item_id: int, stack_id: int, action: str, arguments: dict, purpose_user_id: int | None, quantity: int = 1):
         result = await self.client.item_use(schemas.QueryItemUse(
             item_id=item_id, stack_id=stack_id, action=action,
-            arguments=arguments, purpose_user_id=purpose_user_id,
+            arguments=arguments, purpose_user_id=purpose_user_id, quantity=quantity,
         ))
         return result
 
