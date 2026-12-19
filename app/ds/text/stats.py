@@ -53,6 +53,8 @@ def number(value: float) -> str:
 
 
 class StatsText(BaseText):
+    leaderboards = '🏆 Выберите рейтинг'
+
     @classmethod
     def all(cls, data):
         lines = (

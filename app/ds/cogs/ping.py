@@ -12,7 +12,7 @@ class PingCog(BaseCog):
 
     @commands.slash_command(name='ping', description='Проверить задержку Discord и Core')
     async def ping(self, ctx: SlashContext[PingService]):
-        await ctx.defer(ephemeral=True)
+        await ctx.defer_answer()
         answer = await ctx.service.show(self.bot)
         await ctx.respond(content=answer.content)
 

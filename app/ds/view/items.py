@@ -8,8 +8,9 @@ from app.ds.modal.items import ItemTransferModal
 from app.ds.text.items import ACTIONS
 from app.ds.view.base import BaseView
 from app.exception.base import CoreError
-from app.service.items import MAX_ITEM_VALUE, ItemService, parse_number
+from app.service.items import ItemService
 from app.validate.item_action import action_token, item_actions
+from app.validate.item_quantity import MAX_ITEM_VALUE, parse_number
 
 ITEM_BUTTON_EMOJI = {
     'back': '↩️', 'back_to_profile': '👤', 'search': '🔍', 'reset': '🔄',

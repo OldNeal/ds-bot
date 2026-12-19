@@ -6,7 +6,8 @@ from discord.ext import commands
 from app.ds.cogs.base import BaseCog
 from app.ds.context import SlashContext
 from app.exception.base import BotError
-from app.service.items import MAX_ITEM_VALUE, ItemService
+from app.service.items import ItemService
+from app.validate.item_quantity import MAX_ITEM_VALUE
 
 
 class ItemCog(BaseCog):

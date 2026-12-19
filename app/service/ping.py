@@ -1,34 +1,23 @@
 import asyncio
-from time import perf_counter
 
-from discord import Bot, HTTPException
+from discord import Bot, Guild, Member, User
 
 from app.ds.text.ping import PingText
 from app.logic.ping import PingLogic
-from app.service.base import BaseService
+from app.service.main import BotService
 from app.validate.ds import Answer
 
 
-class PingService(BaseService):
-    logic_class = PingLogic
+class PingService(BotService):
+    logic_class: type[PingLogic] = PingLogic
     logic: PingLogic
-    text = PingText
+    text: type[PingText] = PingText
 
     @classmethod
-    async def from_discord(cls, user, guild):
+    async def from_discord(cls, user: Member | User, guild: Guild | None):
+        # A diagnostic command must also work when Core is offline.
         return cls(user, guild)
 
     async def show(self, bot: Bot) -> Answer:
-        core, discord = await asyncio.gather(self.logic.core_ping(), self.discord_ping(bot))
+        core, discord = await asyncio.gather(self.logic.core_ping(), self.logic.discord_ping(bot))
         return Answer(content=self.text.render(core, discord), ephemeral=True)
-
-    @staticmethod
-    async def discord_ping(bot: Bot) -> int | None:
-        if bot.user is None:
-            return None
-        start = perf_counter()
-        try:
-            await asyncio.wait_for(bot.fetch_user(bot.user.id), timeout=5)
-        except (HTTPException, TimeoutError, OSError):
-            return None
-        return round((perf_counter() - start) * 1000)

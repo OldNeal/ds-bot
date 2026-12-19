@@ -21,7 +21,7 @@ class StatsService(BotService):
 
     async def leaderboard(self, kind: LeaderboardKind | None = None):
         if kind is None:
-            return Answer(content='🏆 Выберите рейтинг', view=self.IKB.leaderboards(), ephemeral=True)
+            return Answer(content=self.text.leaderboards, view=self.IKB.leaderboards(), ephemeral=True)
         data = await self.logic.leaderboard(kind)
         return Answer(embed=self.text.leaderboard(kind, data), view=self.IKB.leaderboard(), ephemeral=True)
 
