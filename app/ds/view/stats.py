@@ -2,6 +2,7 @@ from discord import Interaction, SelectOption
 from discord.ui import Button, InputText, Select
 
 from app.ds.modal.base import BaseModal
+from app.ds.text.stats import LEADERBOARD_TITLES
 from app.ds.view.base import BaseView
 
 
@@ -25,6 +26,18 @@ class StatsView(BaseView):
     def add_items(self, *, screen, value=None, paths=None, page=0, max_page=0):
         self.value = value
         self.search_page = page
+        if screen in ('leaderboards', 'leaderboard'):
+            if screen == 'leaderboards':
+                select = Select(placeholder='🏆 Выберите рейтинг', custom_id='stats:leaderboard', row=0,
+                                options=[SelectOption(label=title, value=kind)
+                                         for kind, title in LEADERBOARD_TITLES.items()])
+                select.callback = self.open_leaderboard
+                self.add_item(select)
+            back = Button(label='К статистике' if screen == 'leaderboards' else 'К рейтингам',
+                          emoji='↩️', custom_id='stats:leaderboard_back', row=1)
+            back.callback = self.all if screen == 'leaderboards' else self.leaderboards
+            self.add_item(back)
+            return
         if screen == 'paths' and paths:
             select = Select(placeholder='⚗️ Выберите путь', custom_id='stats:path', row=0,
                             options=[SelectOption(label=path.name[:100], emoji='⚗️', value=str(path.path_id))
@@ -37,6 +50,10 @@ class StatsView(BaseView):
                         emoji='🔍', custom_id='stats:search', row=2)
         search.callback = self.search
         self.add_item(search)
+        if screen == 'all':
+            rankings = Button(label='Рейтинги', emoji='🏆', custom_id='stats:leaderboards', row=2)
+            rankings.callback = self.leaderboards
+            self.add_item(rankings)
         back = Button(label='В главное меню' if screen == 'all' else 'Назад',
                       emoji='↩️', custom_id='stats:back', row=2)
         back.callback = self.menu if screen == 'all' else self.all
@@ -44,6 +61,14 @@ class StatsView(BaseView):
 
     async def search(self, interaction: Interaction):
         await interaction.response.send_modal(StatsSearchModal(self))
+
+    async def leaderboards(self, interaction: Interaction):
+        await interaction.response.defer(invisible=True)
+        await self.answer(interaction, self.servise.leaderboard())
+
+    async def open_leaderboard(self, interaction: Interaction):
+        await interaction.response.defer(invisible=True)
+        await self.answer(interaction, self.servise.leaderboard(interaction.data['values'][0]))
 
     async def change_page(self, interaction: Interaction):
         await interaction.response.defer(invisible=True)

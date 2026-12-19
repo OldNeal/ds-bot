@@ -181,6 +181,7 @@ class AnswerAllSeqInfo(pydantic.BaseModel):
 class AnswerAllStats(pydantic.BaseModel):
     users: int
     tg_users: int
+    ds_users: int | None = None
     beyonders: int
     members: int
     organs: int
@@ -189,6 +190,14 @@ class AnswerAllStats(pydantic.BaseModel):
     news_papers: int
     questions: int
     activity_points_all_time: int
+
+
+class AnswerLeaderboard(pydantic.BaseModel):
+    entries: list["LeaderboardEntry"]
+    personal: typing.Optional[typing.Union["LeaderboardEntry", None]] = None
+    gap: float | None = None
+    period_start: str | None = None
+    period_end: str | None = None
 
 
 class AnswerBeyonderInfo(pydantic.BaseModel):
@@ -816,6 +825,15 @@ class ItemInfo(pydantic.BaseModel):
 
 class JsonValue(pydantic.BaseModel):
     pass
+
+class LeaderboardEntry(pydantic.BaseModel):
+    entity_id: int
+    name: str
+    rank: int
+    score: float
+    count: int | None = None
+    total: int | None = None
+
 
 class MemberInfo(pydantic.BaseModel):
     titul: str | None
@@ -2330,6 +2348,12 @@ class GetGroupHeaders(pydantic.BaseModel):
     chat_id: int | None = pydantic.Field(serialization_alias="chat_id")
 
 class StatsAllHeaders(pydantic.BaseModel):
+    chat_settings: str | None = pydantic.Field(serialization_alias="chat_settings")
+    chat_id: int | None = pydantic.Field(serialization_alias="chat_id")
+
+
+class StatsLeaderboardHeaders(pydantic.BaseModel):
+    user_id: int | None = pydantic.Field(serialization_alias="user_id")
     chat_settings: str | None = pydantic.Field(serialization_alias="chat_settings")
     chat_id: int | None = pydantic.Field(serialization_alias="chat_id")
 

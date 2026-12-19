@@ -1508,6 +1508,14 @@ async def stats_all(result: schemas.AnswerAllStats | schemas.BaseExceptionRespon
     return result
 
 
+@client.get("/stats/leaderboards/{kind}", response_map={200: schemas.AnswerLeaderboard, 400: schemas.BaseExceptionResponse, 403: schemas.BaseExceptionResponse, 422: schemas.HTTPValidationError, 432: schemas.BaseExceptionResponse, 500: schemas.BaseExceptionResponse})
+
+async def stats_leaderboard(result: schemas.AnswerLeaderboard | schemas.BaseExceptionResponse | schemas.HTTPValidationError, kind: str) -> schemas.AnswerLeaderboard | schemas.BaseExceptionResponse | schemas.HTTPValidationError:
+    """Stats Leaderboard
+    """
+    return result
+
+
 
 @client.get("/logs/file/get/{category}/{file_name}", response_map={200: schemas.LogsFileGet200Response, 400: schemas.BaseExceptionResponse, 403: schemas.BaseExceptionResponse, 422: schemas.HTTPValidationError, 432: schemas.BaseExceptionResponse, 500: schemas.BaseExceptionResponse})
 

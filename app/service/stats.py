@@ -3,6 +3,7 @@ from app.ds.text.stats import StatsText
 from app.logic.stats import StatsLogic
 from app.service.main import BotService
 from app.validate.ds import Answer
+from app.validate.stats import LeaderboardKind
 
 
 class StatsService(BotService):
@@ -17,6 +18,12 @@ class StatsService(BotService):
             return await self.paths(value.strip(), 0)
         data = await self.logic.all()
         return Answer(embed=self.text.all(data), view=self.IKB.all(), ephemeral=True)
+
+    async def leaderboard(self, kind: LeaderboardKind | None = None):
+        if kind is None:
+            return Answer(content='🏆 Выберите рейтинг', view=self.IKB.leaderboards(), ephemeral=True)
+        data = await self.logic.leaderboard(kind)
+        return Answer(embed=self.text.leaderboard(kind, data), view=self.IKB.leaderboard(), ephemeral=True)
 
     async def paths(self, value, page=0):
         data = await self.logic.search_path(value, page=page)

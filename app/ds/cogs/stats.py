@@ -11,7 +11,7 @@ from app.service.stats import StatsService
 class StatsCog(BaseCog):
     service_cls = StatsService
 
-    @commands.slash_command(name='stats', description='Показать общую статистику или найти путь')
+    @commands.slash_command(name='stats', description='Показать статистику, рейтинги или найти путь')
     async def stats(self, ctx: SlashContext[StatsService],
                     value=Option(str, name='поиск', description='Название пути', default=None, max_length=100)):
         await ctx.defer_answer()
