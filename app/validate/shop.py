@@ -6,7 +6,7 @@ from app.validate.item_quantity import MAX_ITEM_VALUE
 
 
 def purchase_limit(offer: ShopOffer) -> int:
-    return min((MAX_ITEM_VALUE, *offer.availability.remaining.values()))
+    return min((MAX_ITEM_VALUE if offer.parameters.allow_multiple else 1, *offer.availability.remaining.values()))
 
 
 def offer_token(code: str) -> str:

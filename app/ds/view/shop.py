@@ -96,6 +96,16 @@ class ShopOfferView(ShopView):
         if self.closed:
             await interaction.response.send_message('Покупка уже обрабатывается.', ephemeral=True)
             return
+        if self.maximum == 1:
+            self.closed = True
+            await interaction.response.defer(invisible=True)
+            try:
+                await self.answer(interaction, self.servise.buy(interaction.data['values'][0], self.page))
+            except CoreError as error:
+                if isinstance(error.code, int) and 400 <= error.code < 500:
+                    self.closed = False
+                raise
+            return
         await interaction.response.send_modal(ShopQuantityModal(self, interaction.data['values'][0]))
 
 

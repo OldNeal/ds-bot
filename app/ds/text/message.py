@@ -2,6 +2,8 @@ from app.ds.text.base import BaseText
 
 
 class MessageText(BaseText):
+    BATCH_HEADER = '📬 Уведомления'
+
     @classmethod
     def achievement(cls, payload: dict[str, str]) -> str:
         emodzi = cls.md(payload['emodzi']).escape()

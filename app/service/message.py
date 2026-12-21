@@ -1,4 +1,6 @@
 import asyncio
+from hashlib import sha256
+from time import time
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from discord import AllowedMentions, Bot, Forbidden, NotFound
@@ -55,14 +57,22 @@ class MessageSender:
     async def send_pending(self):
         if not self.bot.is_ready():
             return
+        batches = {}
+        now = int(time())
         async for key in self.client.scan_iter(match='message:discord:notify:*', _type='hash'):
             lock = self.client.lock(f'{key}:lock', timeout=120)
             if not await lock.acquire(blocking=False):
                 continue
             try:
                 payload = await self.client.hgetall(key)
-                if payload:
-                    await self.send_one(key, payload)
+                if not payload:
+                    continue
+                due = payload.get('batch_due_at')
+                if due:
+                    if int(due) <= now:
+                        batches.setdefault(payload['ds_id'], {})[key] = payload
+                    continue
+                await self.send_one(key, payload)
             except Exception:
                 botlog.logger.exception('Не удалось обработать уведомление Discord', key=key)
             finally:
@@ -70,6 +80,63 @@ class MessageSender:
                     await lock.release()
                 except LockNotOwnedError:
                     botlog.logger.warning('Истёк срок блокировки уведомления Discord', key=key)
+
+        for ds_id, entries in batches.items():
+            lock = self.client.lock(f'message:discord:batch:{ds_id}:lock', timeout=120)
+            try:
+                if not await lock.acquire(blocking=False):
+                    continue
+                try:
+                    pending = sorted(
+                        [(key, payload) for key, payload in entries.items()
+                         if await self.client.hgetall(key) == payload],
+                        key=lambda entry: (int(entry[1]['queued_at']), entry[0]),
+                    )
+                    await self.send_batch(int(ds_id), pending)
+                finally:
+                    await lock.release()
+            except LockError:
+                continue
+            except Exception:
+                botlog.logger.exception('Не удалось отправить пакет Discord-уведомлений', ds_id=ds_id)
+
+    async def send_batch(self, ds_id: int, entries: list[tuple[str, dict[str, str]]]) -> None:
+        header = MessageText.BATCH_HEADER
+        text = header
+        pending = []
+        for key, payload in entries:
+            kind = key.removeprefix('message:discord:notify:').rsplit(':', 1)[0]
+            try:
+                event_text = self.notification_text(kind, payload)
+            except (KeyError, ValueError):
+                botlog.logger.exception('Не удалось подготовить Discord-уведомление', key=key)
+                continue
+            if len(event_text) + len(header) + 2 > 2000:
+                if pending:
+                    await self.deliver_batch(ds_id, text, pending)
+                    text, pending = header, []
+                await self.send_one(key, payload)
+                continue
+            if len(text) + len(event_text) + 2 > 2000:
+                await self.deliver_batch(ds_id, text, pending)
+                text, pending = header, []
+            text += '\n\n' + event_text
+            pending.append((key, payload))
+        if pending:
+            await self.deliver_batch(ds_id, text, pending)
+
+    async def deliver_batch(self, ds_id: int, text: str, entries: list[tuple[str, dict[str, str]]]) -> None:
+        keys = [key for key, _ in entries]
+        nonce = sha256('\n'.join(keys).encode()).hexdigest()[:25]
+        try:
+            recipient = self.bot.get_user(ds_id) or await self.bot.fetch_user(ds_id)
+            await recipient.send(text, allowed_mentions=AllowedMentions.none(), nonce=nonce, enforce_nonce=True)
+        except (Forbidden, NotFound) as error:
+            reason = 'forbidden' if isinstance(error, Forbidden) else 'not_found'
+            for key, payload in entries:
+                await self.fallback(key, payload, reason)
+        else:
+            await self.client.delete(*keys)
 
     async def send_one(self, key: str, payload: dict[str, str]):
         _, _, event = key.partition('message:discord:notify:')

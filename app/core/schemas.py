@@ -809,6 +809,17 @@ class InventoryStackInfo(pydantic.BaseModel):
     data: dict[str, typing.Any]
 
 
+class ItemParameters(pydantic.BaseModel):
+    transferable: bool = True
+    usable: bool = True
+    warehouse_deposit_allowed: bool = True
+    promocode_allowed: bool = True
+
+
+class OfferParameters(pydantic.BaseModel):
+    allow_multiple: bool = True
+
+
 class ItemInfo(pydantic.BaseModel):
     item_id: int
     name: str
@@ -819,6 +830,7 @@ class ItemInfo(pydantic.BaseModel):
     custom_emodzi_id: typing.Optional[str | None] = None
     data: dict[str, typing.Any]
     actions: dict[str, typing.Any]
+    parameters: ItemParameters = pydantic.Field(default_factory=ItemParameters)
     quantity: typing.Optional[int | None] = None
     stacks: typing.Optional[list["InventoryStackInfo"] | None] = None
 
@@ -1296,6 +1308,7 @@ class ShopOffer(pydantic.BaseModel):
     code: str
     item: "ItemInfo"
     prices: dict[str, typing.Any]
+    parameters: OfferParameters = pydantic.Field(default_factory=OfferParameters)
     availability: "ShopAvailability"
 
 
@@ -1359,6 +1372,7 @@ class UserSettingValidate(pydantic.BaseModel):
     notify_organ: bool = True
     block_account_link_codes: bool = False
     notify_platform: str
+    notify_batch_interval: str = 'off'
     use_telegram_features: bool = True
     use_ephemeral_message: bool
     use_rich_message: bool = True

@@ -12,6 +12,7 @@ LEADERBOARD_TITLES: dict[LeaderboardKind, str] = {
     'streak': '🔥 Серии активности',
     'authors': '🪶 Авторы недели',
     'questions': '🧩 Самые сложные вопросы',
+    'quiz_rating': '🧠 Рейтинг игроков викторины',
     'messages': '💬 Сообщения',
     'message_points': '💬 Очки за сообщения',
     'answer_points': '✅ Очки за ответы',
@@ -30,7 +31,8 @@ LEADERBOARD_RULES: dict[LeaderboardKind, str] = {
     'orgs': 'Доля участников с тремя активными днями за неделю. В составе должно быть от пяти участников.',
     'streak': 'Активные дни подряд. Считаются серии, продолжающиеся сегодня или со вчерашнего дня.',
     'authors': 'Число разных игроков, ответивших на вопросы автора за неделю.',
-    'questions': 'Доля неправильных первых ответов. Учитываются вопросы с 20 игроками и более.',
+    'questions': 'Вопросы по рейтингу сложности Glicko-2. Начальный рейтинг — 1000.',
+    'quiz_rating': 'Игроки по рейтингу викторины Glicko-2. Начальный рейтинг — 1000.',
     'messages': 'Количество сообщений за всё время.',
     'message_points': 'Очки активности за сообщения за всё время.',
     'answer_points': 'Очки активности за ответы за всё время.',
@@ -80,7 +82,7 @@ class StatsText(BaseText):
         if len(name) > 160:
             name = f'{name[:159]}…'
         score = number(entry.score)
-        if kind in ('orgs', 'questions'):
+        if kind == 'orgs':
             score += '%'
             if entry.count is not None and entry.total is not None:
                 score += f' ({entry.count}/{entry.total})'
@@ -106,7 +108,7 @@ class StatsText(BaseText):
             label = 'Место вашей организации' if kind == 'orgs' else 'Ваше место'
             personal = cls.leaderboard_line(kind, data.personal)
             if data.gap is not None:
-                unit = {'orgs': ' п. п.', 'questions': ' п. п.', 'streak': ' дн.', 'authors': ' чел.',
+                unit = {'orgs': ' п. п.', 'streak': ' дн.', 'authors': ' чел.',
                         'longest_activity_streak': ' дн.'}.get(kind, '')
                 personal += f'\nДо следующей позиции · {number(data.gap)}{unit}'
             embed.add_field(name=label, value=personal, inline=False)
