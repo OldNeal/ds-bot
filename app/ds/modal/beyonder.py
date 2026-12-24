@@ -20,6 +20,8 @@ class BeyonderModal(BaseModal['BeyonderService']):
         self.input = InputText(label=field_label, max_length=100)
         self.add_item(self.input)
         self.action = action
+        if action == 'prepare_meditation':
+            self.ephemeral = True
         self.args = args
 
     async def submit(self, interaction: Interaction, service: BeyonderService):

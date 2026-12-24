@@ -88,6 +88,8 @@ class BeyonderCardView(BeyonderView):
                 self.add_button('📖 Изучить метод действия', 'study_form', self.open_study_form, row=2)
             self.add_button('☠️ Потерять контроль', 'prepare_kill', self.prepare_kill, row=2, style=ButtonStyle.danger)
 
+        if own_card and data.madness:
+            self.add_button('🧘 Медитировать', 'meditate', self.meditate, row=3)
         self.add_button('🪪 Главная карточка', 'main_info', self.open_main_info, row=3)
         if list_context:
             self.add_button('↩️ Назад', 'return_to_list', self.return_to_list, row=3)
@@ -110,6 +112,9 @@ class BeyonderCardView(BeyonderView):
     async def return_to_list(self, interaction: Interaction):
         await self.update(interaction, lambda: self.servise.list(*self.list_context))
 
+    async def meditate(self, interaction: Interaction):
+        await self.update(interaction, lambda: self.servise.meditation_menu(self.user_id))
+
     async def open_drink_form(self, interaction: Interaction):
         await self.open_form(interaction, '🧪 Выпить зелье', 'Название пути', 'drink_from_card')
 
@@ -125,6 +130,33 @@ class BeyonderCardView(BeyonderView):
         await interaction.response.send_modal(
             BeyonderModal(title, field, self.service_cls, self.ds_id, action, (self.user_id,)),
         )
+
+
+class BeyonderMeditationView(BeyonderCardLinkView):
+    def add_items(self, user_id: int):
+        self.user_id = user_id
+        self.add_button('✏️ Ввести количество', 'meditation_form', self.form)
+        self.add_button('⏫ Снять максимум', 'meditation_max', self.maximum)
+        super().add_items(user_id, row=1)
+
+    async def form(self, interaction: Interaction):
+        await interaction.response.send_modal(BeyonderModal(
+            '🧘 Медитация', 'Очки безумия', self.service_cls, self.ds_id,
+            'prepare_meditation', (self.user_id,),
+        ))
+
+    async def maximum(self, interaction: Interaction):
+        await self.update(interaction, lambda: self.servise.prepare_meditation(self.user_id, 'max'))
+
+
+class BeyonderMeditationConfirmView(BeyonderCardLinkView):
+    def add_items(self, user_id: int, points: int):
+        self.user_id, self.points = user_id, points
+        self.add_button('✅ Подтвердить', 'meditation_confirm', self.confirm, style=ButtonStyle.success)
+        super().add_items(user_id, row=1)
+
+    async def confirm(self, interaction: Interaction):
+        await self.update(interaction, lambda: self.servise.confirm_meditation(self.user_id, self.points))
 
 
 class BeyonderHistoryView(BeyonderCardLinkView):

@@ -65,7 +65,7 @@ class BeyonderText(BaseText):
         return date.astimezone(MOSCOW).strftime('%d.%m.%Y %H:%M МСК')
 
     @classmethod
-    def card(cls, data: AnswerBeyonderInfo) -> Embed:
+    def card(cls, data: AnswerBeyonderInfo, own_card: bool = False) -> Embed:
         user = data.purpose or data.user
         oldneal_id = cls.md(str(user.user_id)).code()
         if user.discord:
@@ -96,6 +96,16 @@ class BeyonderText(BaseText):
                     lines.append('📖 Метод действия не изучен')
                 else:
                     lines.append('📖 Метод действия изучен полностью')
+        state = data.madness if own_card else None
+        if state:
+            threshold = state.threshold if state.threshold is not None else '—'
+            lines.append(f'🧠 Безумие: {state.points} / {threshold}')
+            if state.threshold is not None and state.points >= state.threshold and state.protected_until:
+                end = datetime.fromisoformat(state.protected_until)
+                if end.tzinfo is None:
+                    end = end.replace(tzinfo=timezone.utc)
+                if end > datetime.now(timezone.utc):
+                    lines.append(f'🛡 Защита до: {cls.date(state.protected_until)}')
         return Embed(title=cls.user_name(user), description=cls.md.joined(lines), color=cls.old_neal_color())
 
     @classmethod

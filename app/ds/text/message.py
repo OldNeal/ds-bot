@@ -5,6 +5,19 @@ class MessageText(BaseText):
     BATCH_HEADER = '📬 Уведомления'
 
     @classmethod
+    def madness(cls, action: str, payload: dict[str, str]) -> str:
+        labels = {
+            'warning': '⚠️ Безумие достигло 80% порога.',
+            'threshold': '🚨 Достигнут порог безумия.',
+            'protection_end': '🛡 Защита от безумия закончилась.',
+            'loss': '☠️ Вы потеряли контроль из-за безумия.',
+        }
+        text = f"{labels[action]}\nБезумие: {int(payload['points'])} / {int(payload['threshold'])}."
+        if action == 'loss':
+            text += '\n' + cls.md(payload['result']).escape()
+        return text
+
+    @classmethod
     def achievement(cls, payload: dict[str, str]) -> str:
         emodzi = cls.md(payload['emodzi']).escape()
         name = cls.md(payload['name']).escape()

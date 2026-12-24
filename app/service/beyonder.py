@@ -57,8 +57,55 @@ class BeyonderService(BotService):
 
     async def info(self, user_id, list_context=None) -> Answer:
         data = await self.logic.info(user_id)
-        view = self.IKB.card(data, user_id, user_id == self.logic.actor_id(), list_context)
-        return Answer(embed=self.text.card(data), view=view, ephemeral=True)
+        own_card = user_id == self.logic.actor_id()
+        view = self.IKB.card(data, user_id, own_card, list_context)
+        return Answer(embed=self.text.card(data, own_card), view=view, ephemeral=True)
+
+    async def meditation_menu(self, user_id) -> Answer:
+        if user_id != self.logic.actor_id():
+            raise PermissionError()
+        from app.ds.view.beyonder import BeyonderMeditationView
+        data = await self.logic.info(user_id)
+        state = data.madness
+        if not state or not state.points or not state.meditation_price:
+            return Answer(content='Сейчас медитация недоступна.', view=self.IKB.card_return(user_id), ephemeral=True)
+        price = state.meditation_price
+        maximum = min(state.points, (data.activity_points or 0) // price)
+        if not maximum:
+            return Answer(
+                content=f'Для медитации нужно хотя бы {price} очков активности.',
+                view=self.IKB.card_return(user_id), ephemeral=True,
+            )
+        view = BeyonderMeditationView(service_cls=self.__class__, ds_id=self.ds_id, user_id=user_id)
+        return Answer(
+            content=f'🧘 Сколько очков безумия снять? За каждое нужно {price} очков активности. '
+                    f'Введите число от 1 до {maximum} или выберите «Снять максимум».',
+            view=view, ephemeral=True,
+        )
+
+    async def prepare_meditation(self, user_id, value) -> Answer:
+        if user_id != self.logic.actor_id():
+            raise PermissionError()
+        data = await self.logic.info(user_id)
+        state = data.madness
+        if not state or state.meditation_price <= 0 or data.activity_points is None:
+            raise BeyonderInvalidPointsError()
+        maximum = min(state.points, data.activity_points // state.meditation_price)
+        try:
+            points = maximum if str(value).strip().lower() == 'max' else int(str(value).strip())
+            if not 0 < points <= maximum:
+                raise ValueError
+        except ValueError:
+            raise BeyonderInvalidPointsError() from None
+        from app.ds.view.beyonder import BeyonderMeditationConfirmView
+        view = BeyonderMeditationConfirmView(service_cls=self.__class__, ds_id=self.ds_id, user_id=user_id, points=points)
+        return Answer(content=f'🧘 Снять {points} очков безумия за {points * state.meditation_price} очков активности?', view=view, ephemeral=True)
+
+    async def confirm_meditation(self, user_id, points) -> Answer:
+        if user_id != self.logic.actor_id():
+            raise PermissionError()
+        data = await self.logic.meditate(points)
+        return Answer(content=f'🧘 Снято безумия: {data.removed}. Потрачено активности: {data.spent}. Осталось безумия: {data.madness.points}; активности: {data.activity_points}.', view=self.IKB.card_return(user_id), ephemeral=True)
 
     async def main_info(self, user_id, list_context) -> Answer:
         from app.service.info import InfoService

@@ -200,7 +200,29 @@ class AnswerLeaderboard(pydantic.BaseModel):
     period_end: str | None = None
 
 
+class MadnessInfo(pydantic.BaseModel):
+    points: int
+    threshold: int | None
+    daily_growth: int
+    daily_bonus: int
+    daily_calming: int
+    meditation_price: int
+    protected_until: str | None
+
+
+class AnswerMeditation(pydantic.BaseModel):
+    user: "AnswerUserBody"
+    purpose: "AnswerUserBody | None" = None
+    chat: "AnswerChatBody | None" = None
+    madness: MadnessInfo
+    removed: int
+    spent: int
+    activity_points: int
+
+
 class AnswerBeyonderInfo(pydantic.BaseModel):
+    madness: MadnessInfo | None = None
+    activity_points: int | None = None
     user: "AnswerUserBody"
     purpose: typing.Optional[typing.Union["AnswerUserBody", None]] = None
     chat: typing.Optional[typing.Union["AnswerChatBody", None]] = None
@@ -1366,6 +1388,10 @@ class UserSettingValidate(pydantic.BaseModel):
     notify_activity_points: bool = True
     notify_limits: bool = True
     notify_achievement: bool = True
+    notify_madness_warning: bool = True
+    notify_madness_threshold: bool = True
+    notify_madness_protection_end: bool = True
+    notify_madness_loss: bool = True
     notify_item_give: bool = True
     notify_item_take: bool = True
     notify_item_transfer: bool = True

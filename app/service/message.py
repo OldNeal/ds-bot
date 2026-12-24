@@ -41,6 +41,8 @@ class MessageSender:
         if kind == 'get-activity-point':
             return MessageText.activity_points(int(payload['points']), payload['reason'])
         group, _, action = kind.partition(':')
+        if group == 'madness':
+            return MessageText.madness(action, payload)
         if group == 'organ':
             return MessageText.organ(action, payload)
         if group == 'item' and action == 'letter':

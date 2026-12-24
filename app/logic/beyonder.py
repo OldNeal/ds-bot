@@ -26,6 +26,10 @@ class BeyonderLogic(BaseLogic):
     async def info(self, user_id: int):
         return await self.client.beyonder_info(headers={'user_id': str(user_id)})
 
+    async def meditate(self, points: int):
+        self.actor_id()
+        return await self.client.beyonder_meditate(points=points)
+
     async def path(self, name: str):
         return await self.client.get_path(name=name)
 

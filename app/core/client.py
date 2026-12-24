@@ -391,6 +391,11 @@ async def beyonder_info(result: schemas.AnswerBeyonderInfo | schemas.BaseExcepti
     return result
 
 
+@client.post("/beyonder/meditate", response_map={200: schemas.AnswerMeditation, 403: schemas.BaseExceptionResponse, 456: schemas.BaseExceptionResponse, 457: schemas.BaseExceptionResponse, 433: schemas.BaseExceptionResponse, 455: schemas.BaseExceptionResponse, 453: schemas.BaseExceptionResponse, 454: schemas.BaseExceptionResponse, 434: schemas.BaseExceptionResponse, 471: schemas.BaseExceptionResponse, 439: schemas.BaseExceptionResponse, 430: schemas.BaseExceptionResponse, 472: schemas.BaseExceptionResponse, 422: schemas.HTTPValidationError})
+async def beyonder_meditate(result: schemas.AnswerMeditation | schemas.BaseExceptionResponse | schemas.HTTPValidationError, points: int) -> schemas.AnswerMeditation | schemas.BaseExceptionResponse | schemas.HTTPValidationError:
+    return result
+
+
 @client.put("/beyonder/drink", response_map={200: schemas.AnswerRedactSeq, 403: schemas.BaseExceptionResponse, 422: schemas.HTTPValidationError, 430: schemas.BaseExceptionResponse, 432: schemas.BaseExceptionResponse, 433: schemas.BaseExceptionResponse, 434: schemas.BaseExceptionResponse, 439: schemas.BaseExceptionResponse, 453: schemas.BaseExceptionResponse, 454: schemas.BaseExceptionResponse, 455: schemas.BaseExceptionResponse, 456: schemas.BaseExceptionResponse, 457: schemas.BaseExceptionResponse, 471: schemas.BaseExceptionResponse, 472: schemas.BaseExceptionResponse, 500: schemas.BaseExceptionResponse})
 
 async def beyonder_drink(result: schemas.AnswerRedactSeq | schemas.BaseExceptionResponse | schemas.HTTPValidationError, purpose_user_id: typing.Optional[int] = None, path_name: typing.Optional[str] = None, path_id: typing.Optional[int] = None, seq: typing.Optional[int] = None) -> schemas.AnswerRedactSeq | schemas.BaseExceptionResponse | schemas.HTTPValidationError:
