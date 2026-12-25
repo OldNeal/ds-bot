@@ -155,3 +155,6 @@ class HelpService(BotService):
             ),
             settings_options=(data, types, groups, setting_type, group_tag),
         )
+
+    def madness_help(self):
+        return self.section('madness', '🌀 Безумие', self.text.madness())

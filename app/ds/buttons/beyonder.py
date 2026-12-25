@@ -41,7 +41,8 @@ class BeyonderIKB(BaseIKB):
         alternatives = [name for _, name in sorted(paths.items())]
         return BeyonderUpseqView(
             service_cls=self.service_cls, ds_id=self.ds_id,
-            user_id=user_id, choices=[path.name, *alternatives[:24]], admin=admin,
+            user_id=user_id, choices=[path.name, *[name for name in alternatives if name != path.name][:24]], admin=admin,
+            neighbors=[item.name for item in ga.paths],
         )
 
     def kill(self, user_id: int, admin: bool) -> BeyonderKillView:

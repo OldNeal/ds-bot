@@ -180,11 +180,11 @@ class BeyonderText(BaseText):
         return Embed(title=title, description=cls.sequence(data.new), color=cls.old_neal_color())
 
     @classmethod
-    def upseq_confirmation(cls, data: AnswerTimeInfo, path_name: str) -> Embed:
+    def upseq_confirmation(cls, data: AnswerTimeInfo, path_name: str, preview) -> Embed:
         name = cls.user_name(data.purpose or data.user)
         return Embed(
             title='🚀 Подтвердите продвижение',
-            description=cls.md(f'{name} · {path_name}').escape(),
+            description=cls.md(f'{name} · {path_name}').escape() + '\n\n' + cls.promotion_changes(preview),
             color=cls.old_neal_color(),
         )
 
@@ -209,3 +209,17 @@ class BeyonderText(BaseText):
             color=cls.old_neal_color(),
         )
         return embed
+
+    @staticmethod
+    def promotion_changes(preview):
+        changes = [
+            ('⚗️ Последовательность', preview.old_seq, preview.new_seq),
+            ('🌀 Безумие', preview.points_before, preview.points_after),
+            ('📈 Ежедневный рост', preview.growth_before, preview.growth_after),
+            ('📉 Успокоение', preview.calming_before, preview.calming_after),
+            ('🚨 Порог безумия', preview.threshold_before, preview.threshold_after),
+        ]
+        lines = [f'{label} · {before} → {after}' for label, before, after in changes if before != after]
+        if preview.path_changed:
+            lines.append('Смена пути добавляет безумие и повышает ежедневный рост.')
+        return '\n'.join([*lines, '🛡 Защита от потери контроля на 24 часа.'])

@@ -11,6 +11,7 @@ class HelpView(BaseView):
         if screen == 'main':
             self.add_action('commands', 'Список команд', '🕹️', 0)
             self.add_action('beyonder_system', 'Система потусторонних', '⚗️', 0)
+            self.add_action('madness_help', 'Безумие', '🌀', 0)
             self.add_action('settings_help', 'Параметры настроек', '⚙️', 0)
             settings = self.service_cls.settings
             for label, emoji, url, row in (

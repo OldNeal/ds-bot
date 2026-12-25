@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from functools import partial
+
 from asyncio import Lock
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING
@@ -178,15 +180,34 @@ class BeyonderHistoryView(BeyonderCardLinkView):
 
 
 class BeyonderUpseqView(BeyonderView):
-    def add_items(self, user_id: int, choices: list[str], admin: bool):
+    def add_items(self, user_id: int, choices: list[str], admin: bool, neighbors: list[str]):
         self.user_id = user_id
         self.choices = choices
         self.admin = admin
-        if len(choices) > 1:
-            options = [(f'✅ {name}' if index == 0 else name, index) for index, name in enumerate(choices)]
-            self.add_select('⚗️ Путь продвижения', 'upseq_path', options, self.select_path)
-        self.add_button('✅ Продвинуться', 'confirm_upseq', self.confirm, row=1, style=ButtonStyle.success)
-        self.add_button('❌ Отмена', 'cancel_upseq', self.cancel, row=1)
+        self.selected = choices[0]
+        for index, name in enumerate(neighbors[:15]):
+            button = Button(label=name[:80], row=index // 4, style=ButtonStyle.primary if name == self.selected else ButtonStyle.secondary)
+            button.callback = partial(self.choose_neighbor, name)
+            self.add_item(button)
+        if self.selected not in neighbors:
+            self.add_button(f'✅ {self.selected}'[:80], 'selected_path', self.noop, row=3)
+        self.add_button('🌐 Все пути', 'all_paths', self.all_paths, row=4)
+        self.add_button('🔍 Поиск', 'other_path', self.other_path, row=4)
+        self.add_button('✅ Продвинуться', 'confirm_upseq', self.confirm, row=4, style=ButtonStyle.success)
+        self.add_button('❌ Отмена', 'cancel_upseq', self.cancel, row=4)
+
+    async def noop(self, interaction: Interaction):
+        await interaction.response.defer()
+
+    async def choose_neighbor(self, name, interaction: Interaction):
+        await self.update(interaction, lambda: self.servise.prepare_upseq(self.user_id, name, self.admin))
+
+    async def all_paths(self, interaction: Interaction):
+        await self.update(interaction, lambda: self.servise.promotion_paths(self.user_id, self.admin, selected=self.selected))
+
+    async def other_path(self, interaction: Interaction):
+        from app.ds.modal.beyonder import OtherPathModal
+        await interaction.response.send_modal(OtherPathModal(self))
 
     async def select_path(self, interaction: Interaction):
         path = self.choices[int(interaction.data['values'][0])]
@@ -252,3 +273,59 @@ class BeyonderListView(BeyonderView):
 
     async def return_to_wiki(self, interaction: Interaction):
         await self.update(interaction, lambda: self.servise.wiki_path(self.path_id, self.wiki_context))
+
+
+class PromotionPathsView(BeyonderView):
+    def add_items(self, user_id, admin, paths, query=None, page=0, group=None, selected=None):
+        from app.ds.view.wiki import WikiView
+
+        self.user_id = user_id
+        self.admin = admin
+        self.query = query
+        self.paths = paths
+        self.page = page
+        self.group = group
+        self.selected = selected
+        groups = WikiView.sorted_groups({p.group for p in paths}) if not query else []
+        if groups and group not in groups:
+            self.group = group = groups[0]
+        visible = [p for p in paths if not group or p.group == group]
+        shown = visible[page*20:(page+1)*20] if query else visible
+        options = [SelectOption(label=p.name[:100], value=p.name) for p in shown]
+        if options:
+            select = WikiView.create_path_select(self, shown)
+            select.row = 0
+            select.callback = self.select_path
+            self.add_item(select)
+        if groups:
+            selector = WikiView.create_group_select(self, groups, group)
+            selector.row = 1
+            selector.callback = self.select_group
+            self.add_item(selector)
+        if query and page:
+            self.add_button('⬅️', 'prev', self.previous, row=2)
+        if query and (page+1)*20 < len(visible):
+            self.add_button('➡️', 'next', self.next, row=2)
+        self.add_button('↩️ Назад', 'back', self.back, row=3)
+
+    async def select_path(self, interaction: Interaction):
+        path_id = int(interaction.data['values'][0])
+        name = next(p.name for p in self.paths if p.path_id == path_id)
+        await self.update(interaction, lambda: self.servise.prepare_upseq(self.user_id, name, self.admin))
+
+    async def select_group(self, interaction: Interaction):
+        group = interaction.data['values'][0]
+        await self.update(interaction, lambda: self.servise.promotion_paths(self.user_id, self.admin, group=group, selected=self.selected))
+
+    async def previous(self, interaction: Interaction):
+        await self.update(interaction, lambda: self.servise.promotion_paths(self.user_id, self.admin, self.query, self.page-1, self.group, self.selected))
+
+    async def next(self, interaction: Interaction):
+        await self.update(interaction, lambda: self.servise.promotion_paths(self.user_id, self.admin, self.query, self.page+1, self.group, self.selected))
+
+    async def search(self, interaction: Interaction):
+        from app.ds.modal.beyonder import OtherPathModal
+        await interaction.response.send_modal(OtherPathModal(self))
+
+    async def back(self, interaction: Interaction):
+        await self.update(interaction, lambda: self.servise.prepare_upseq(self.user_id, self.selected, self.admin))

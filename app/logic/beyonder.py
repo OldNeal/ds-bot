@@ -45,6 +45,11 @@ class BeyonderLogic(BaseLogic):
             purpose_user_id=user_id, path_name=path_name, headers=self.mutation_headers(admin),
         )
 
+    async def promotion_preview(self, user_id: int, path_name: str, seq: int | None = None, admin: bool = False):
+        return await self.client.beyonder_promotion_preview(
+            path_name=path_name, seq=seq, headers={'user_id': str(user_id), 'is_admin': str(admin).lower()},
+        )
+
     async def upseq(self, user_id: int, path_name: str, admin: bool):
         return await self.client.beyonder_upseq(
             purpose_user_id=user_id, path_name=path_name, headers=self.mutation_headers(admin),

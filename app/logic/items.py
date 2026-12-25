@@ -6,12 +6,25 @@ from app.logic.utils import class_decor
 
 @class_decor
 class ItemLogic(BaseLogic):
-    async def use(self, item_id: int, stack_id: int, action: str, arguments: dict, purpose_user_id: int | None, quantity: int = 1):
-        result = await self.client.item_use(schemas.QueryItemUse(
+    async def use(self, item_id: int, stack_id: int, action: str, arguments: dict, purpose_user_id: int | None, quantity: int = 1, request_id: str | None = None):
+        result = await self.client.execute_action(schemas.QueryAction(code=action, item=schemas.QueryItemUse(
             item_id=item_id, stack_id=stack_id, action=action,
             arguments=arguments, purpose_user_id=purpose_user_id, quantity=quantity,
-        ))
+        )), request_id=request_id)
+        if isinstance(result, schemas.AnswerAction):
+            return result.result
         return result
+
+    async def actions(self):
+        result = await self.client.list_actions()
+        if isinstance(result, schemas.ActionList):
+            return result.root
+        return result
+
+    async def execute(self, code, points, request_id):
+        return await self.client.execute_action(
+            schemas.QueryAction(code=code, points=points), request_id=request_id,
+        )
 
     async def account(self, user_id: int):
         result = await self.client.user_search(purpose_user_id=user_id)

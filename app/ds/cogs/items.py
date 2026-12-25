@@ -41,9 +41,9 @@ class ItemCog(BaseCog):
     async def transfer(self, ctx: SlashContext[ItemService]):
         await self.respond(ctx, lambda: ctx.service.show_list('inventory', transfer=True))
 
-    @commands.slash_command(description='Выбрать предмет и использовать его')
+    @commands.slash_command(description='Действия, способности и использование предметов')
     async def use(self, ctx: SlashContext[ItemService]):
-        await self.respond(ctx, lambda: ctx.service.use_selection())
+        await self.respond(ctx, lambda: ctx.service.action_catalog())
 
     async def manage(self, ctx, action, item_id, quantity, user, discord_id, oldneal_id):
         async def prepare():

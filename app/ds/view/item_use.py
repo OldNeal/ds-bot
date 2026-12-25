@@ -33,7 +33,8 @@ class ItemUseSelectionView(ItemUseView):
             self.add_item(select)
         self.add_button_page(self.change_page, page, pages)
         self.page = page
-        self.button('К инвентарю', 'back', self.back)
+        self.button('К действиям', 'back', self.back)
+        self.button('К инвентарю', 'inventory', self.inventory)
 
     async def select(self, interaction: Interaction):
         await interaction.response.defer(invisible=True)
@@ -44,6 +45,10 @@ class ItemUseSelectionView(ItemUseView):
         await self.answer(interaction, self.servise.use_selection(self.parse_page(interaction.custom_id)))
 
     async def back(self, interaction: Interaction):
+        await interaction.response.defer(invisible=True)
+        await self.answer(interaction, self.servise.action_catalog())
+
+    async def inventory(self, interaction: Interaction):
         await interaction.response.defer(invisible=True)
         await self.answer(interaction, self.servise.show_list('inventory', self.page))
 

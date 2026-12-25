@@ -172,10 +172,12 @@ class BeyonderService(BotService):
         if not current_path:
             raise BeyonderPathNotFoundError()
         path = await self.logic.path(current_path.strip())
-        ga = await self.logic.ga(path.ga.ga_id)
+        current = await self.logic.path(info.beyonder.path_name)
+        ga = await self.logic.ga(current.ga.ga_id)
+        preview = await self.logic.promotion_preview(user_id, path.name, admin=admin)
         view = self.IKB.upseq(user_id, path, ga, admin)
         return Answer(
-            embed=self.text.upseq_confirmation(info, path.name),
+            embed=self.text.upseq_confirmation(info, path.name, preview),
             view=view, ephemeral=True,
         )
 
@@ -268,3 +270,19 @@ class BeyonderService(BotService):
             return await service.paths(**kwargs)
         service = await WikiService.from_discord(self.user, self.guild)
         return await getattr(service, method)(path_id=path_id, **kwargs)
+
+    async def promotion_paths(self, user_id, admin, query=None, page=0, group=None, selected=None):
+        from discord import Embed
+        from app.ds.view.beyonder import PromotionPathsView
+        from app.validate.ds import Answer
+        if user_id != self.logic.actor_id() and not self.admin(admin):
+            raise PermissionError()
+        if query:
+            data = await self.logic.client.search_path(query, page=0, per_page=100)
+        else:
+            data = await self.logic.client.get_paths()
+        paths = sorted(data.paths or [], key=lambda p: p.path_id)
+        description = f'Найдено: {len(paths)}' + (f' · стр. {page+1}' if query else '')
+        return Answer(embed=Embed(title='⚗️ Выберите путь', description=description),
+            view=PromotionPathsView(service_cls=type(self), ds_id=self.ds_id, user_id=user_id,
+                                    admin=admin, paths=paths, query=query, page=page, group=group, selected=selected), ephemeral=True)

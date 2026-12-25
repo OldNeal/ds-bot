@@ -37,12 +37,72 @@ class ItemService(BotService):
     ikb_cls = ItemIKB
     IKB: ItemIKB
 
+    async def action_catalog(self, page: int = 0, notice: str | None = None) -> Answer:
+        from app.ds.view.action_use import ActionCatalogView
+        self.actor_id()
+        actions = [action for action in await self.logic.actions() if action.source != 'item']
+        pages = max(1, (len(actions) + 24) // 25)
+        page = max(0, min(page, pages - 1))
+        entries = actions[page * 25:(page + 1) * 25]
+        lines = []
+        for action in entries:
+            details = action.description or ''
+            if action.price is not None:
+                details += f' Стоимость: {action.price} очков активности' + (' за каждое введённое очко.' if action.min_points is not None else ' за применение.')
+            if not action.available:
+                details += f' Недоступно: {action.reason or "причина не указана"}.'
+            lines.append(f'**{action.name}** — {details}')
+        content = '\n'.join(filter(None, [notice, '✨ **Действия**\nВыберите действие или откройте предметы.', *lines]))
+        return Answer(content=content[:2000], view=ActionCatalogView(
+            self.__class__, self.ds_id, actions=entries, page=page, pages=pages), ephemeral=True)
+
+    async def prepare_catalog_action(self, code: str, page: int = 0) -> Answer:
+        from app.ds.view.action_use import ActionConfirmView
+        action = next((a for a in await self.logic.actions() if a.source != 'item' and a.code == code), None)
+        if action is None:
+            raise CoreError('Действие больше недоступно')
+        if not action.available:
+            raise CoreError(action.reason or 'Действие недоступно')
+        prompt = f'✨ **{action.name}**\n{action.description}'
+        if action.price is not None:
+            prompt += f'\nСтоимость: {action.price} очков активности' + (' за каждое введённое очко.' if action.min_points is not None else ' за применение.')
+        if action.min_points is not None:
+            if action.min_points == 0:
+                prompt += '\nУкажите расход очков активности. Введите 0 для просмотра прогресса.'
+            else:
+                prompt += '\nУкажите, сколько очков безумия снять.'
+        else:
+            prompt += '\nПодтвердите выполнение.'
+        return Answer(content=prompt, view=ActionConfirmView(
+            self.__class__, self.ds_id, action=action, page=page, actor_id=self.actor_id()), ephemeral=True)
+
+    async def confirm_catalog_action(self, action, page, actor_id, points, request_id) -> Answer:
+        if self.actor_id() != actor_id:
+            raise CoreError('Действие устарело. Откройте /use заново.')
+        if action.min_points is not None and (points is None or points < action.min_points):
+            raise CoreError(f'Введите целое число не меньше {action.min_points}.')
+        result = (await self.logic.execute(action.code, points, request_id)).result
+        if hasattr(result, 'removed'):
+            notice = (f'Снято безумия: {result.removed}. Потрачено активности: {result.spent}. '
+                      f'Осталось безумия: {result.madness.points}; активности: {result.activity_points}.')
+        elif hasattr(result, 'buff'):
+            notice = (f'Способность применена. Потрачено активности: {result.spent}; '
+                      f'осталось: {result.activity_points}. Эффект: {result.buff.definition}.')
+        else:
+            from app.ds.text.beyonder import BeyonderText
+            notice = BeyonderText.study(result)
+        try:
+            return await self.action_catalog(page, notice=notice)
+        except BotError:
+            return Answer(content=notice, ephemeral=True)
+
     async def use_selection(self, page: int = 0, notice: str | None = None) -> Answer:
         self.actor_id()
         data = await self.logic.items('inventory', max(page, 0))
         page = data.page.number if data.page else 0
         pages = max(1, data.page.max if data.page else 1)
-        items = [item for item in data.items if (item.quantity or 0) > 0 and item_actions(item.actions)]
+        items = [item for item in data.items
+                 if item.parameters.usable and (item.quantity or 0) > 0 and item_actions(item.actions)]
         return Answer(
             content=notice or self.text.use_selection(bool(items)),
             view=self.IKB.use_selection(items=items, page=page, pages=pages), ephemeral=True,
@@ -52,7 +112,7 @@ class ItemService(BotService):
         item = await self.logic.item(item_id, 'inventory')
         stack = max((stack for stack in item.stacks or [] if stack.quantity > 0), key=lambda stack: stack.quantity, default=None)
         actions = item_actions(item.actions)
-        if not stack or not actions:
+        if not item.parameters.usable or not stack or not actions:
             raise CoreError('Предмет или действие больше недоступны')
         if token is None and len(actions) > 1:
             return Answer(content=self.text.use_actions(item.name),
@@ -121,13 +181,15 @@ class ItemService(BotService):
             raise CoreError('Действие устарело. Откройте предмет заново.', status_code=400)
         item = await self.logic.item(item_id, 'inventory')
         current = item_actions(item.actions).get(draft.action)
-        if current != draft.metadata or not any(s.id == draft.stack_id and s.quantity >= draft.quantity for s in item.stacks or []):
+        if not item.parameters.usable or current != draft.metadata or not any(
+            s.id == draft.stack_id and s.quantity >= draft.quantity for s in item.stacks or []
+        ):
             raise CoreError('Предмет или действие изменились. Откройте предмет заново.', status_code=400)
         arguments = {key: value for key, value in draft.values.items()
                      if draft.metadata.arguments[key].location == 'arguments'}
         recipient = next((value for key, value in draft.values.items()
                           if draft.metadata.arguments[key].location == 'body'), None)
-        result = await self.logic.use(item_id, draft.stack_id, draft.action, arguments, recipient, draft.quantity)
+        result = await self.logic.use(item_id, draft.stack_id, draft.action, arguments, recipient, draft.quantity, request_id=draft.id)
         notice = self.text.used(draft.metadata.button_text, result.item.name, draft.quantity)
         try:
             return await self.use_selection(page, notice=notice)

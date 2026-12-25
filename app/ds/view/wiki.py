@@ -6,10 +6,17 @@ from app.core.schemas import AnswerGAInfo, AnswerPathInfo
 from app.exception.base import BotError
 
 class WikiView(BaseView):
+    @staticmethod
+    def sorted_groups(groups):
+        def order(group):
+            return next((i for i, prefix in enumerate(('зем', 'вне', 'пар')) if group.lower().startswith(prefix)), 3), group
+        return sorted(groups, key=order)
+
     def add_beyonder_actions(self, path_id: int, path_name: str, method: str, **kwargs):
         from app.service.beyonder import BeyonderService
 
-        drink = Button(label='Стать потусторонним', emoji='🧪', row=4)
+        buttons = kwargs.pop('buttons', None)
+        drink = Button(label='Выпить зелье', emoji='🧪', row=4)
         stats = Button(label='Статистика', emoji='📊', row=4)
 
         async def open_stats(interaction: Interaction):
@@ -31,7 +38,17 @@ class WikiView(BaseView):
 
         stats.callback = open_stats
         drink.callback = drink_potion
-        self.add_item(drink)
+        async def advance(interaction: Interaction):
+            await interaction.response.defer(ephemeral=True, invisible=False)
+            service = await BeyonderService.from_discord(interaction.user, interaction.guild)
+            await self.answer(interaction, await service.prepare_upseq(service.logic.actor_id(), path_name, False))
+
+        if buttons is not None and not buttons.is_beyonder:
+            self.add_item(drink)
+        elif buttons is not None and buttons.can_upseq:
+            button = Button(label='Продвинуться', emoji='🚀', row=4)
+            button.callback = advance
+            self.add_item(button)
         self.add_item(stats)
 
     def create_path_select(self, paths: list[AnswerPathInfo], path_name: str | None = None):

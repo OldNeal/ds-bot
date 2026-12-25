@@ -34,6 +34,59 @@ class BuffPage(pydantic.BaseModel):
     items: list[BuffInfo]
 
 
+class BuffGrantInfo(pydantic.BaseModel):
+    id: int
+    scope: typing.Literal['personal', 'organization', 'chat', 'server', 'global']
+    definition: str
+    target_id: int | None
+    source: str
+    magnitude: float
+    expires_at: str | None
+    remaining_uses: int | None
+    revoked_at: str | None
+    actor_id: int | None
+    status: str
+
+
+class ActionInfo(pydantic.BaseModel):
+    code: str
+    source: typing.Literal['default', 'ability', 'item']
+    name: str
+    description: str
+    available: bool
+    reason: str | None = None
+    price: int | None = None
+    min_points: int | None = None
+    item_id: int | None = None
+    stack_id: int | None = None
+    quantity: int | None = None
+    arguments: dict[str, typing.Any] = pydantic.Field(default_factory=dict)
+
+
+class ActionList(pydantic.RootModel[list[ActionInfo]]):
+    pass
+
+
+class QueryAction(pydantic.BaseModel):
+    model_config = pydantic.ConfigDict(extra='forbid')
+
+    code: str = pydantic.Field(min_length=1, max_length=100)
+    points: int | None = pydantic.Field(default=None, strict=True, ge=0)
+    item: QueryItemUse | None = None
+
+
+class AnswerAbilityBuff(pydantic.BaseModel):
+    buff: BuffGrantInfo
+    spent: int
+    activity_points: int
+
+
+class AnswerAction(pydantic.BaseModel):
+    code: str
+    source: typing.Literal['default', 'ability', 'item']
+    result: AnswerMeditation | AnswerStudyMethodAction | AnswerItemChange | AnswerAbilityBuff
+
+
 class AccountLinkResponse(pydantic.BaseModel):
     request_id: str
     status: str
@@ -502,6 +555,7 @@ class AnswerOrganSettingValues(pydantic.BaseModel):
 
 
 class AnswerPathFullInfo(pydantic.BaseModel):
+    for_buttons: "ForButtons | None" = None
     group: str
     name: str
     path_id: int
@@ -826,6 +880,9 @@ class DiscordServerBody(pydantic.BaseModel):
 
 
 class ForButtons(pydantic.BaseModel):
+    is_beyonder: bool = False
+    path_id: int | None = None
+    can_upseq: bool = False
     is_member: bool = False
     is_reader: bool = False
     organ_id: int | None
@@ -2481,3 +2538,19 @@ def get_subclasses_from_same_file() -> list[typing.Type[pydantic.BaseModel]]:
 subclasses: list[typing.Type[pydantic.BaseModel]] = get_subclasses_from_same_file()
 for c in subclasses:
     c.model_rebuild()
+
+
+class PromotionPreview(pydantic.BaseModel):
+    old_seq: int
+    new_seq: int
+    points_before: int
+    points_after: int
+    growth_before: int
+    growth_after: int
+    calming_before: int
+    calming_after: int
+    threshold_before: int
+    threshold_after: int
+    stage_before: str | None
+    stage_after: str | None
+    path_changed: bool
