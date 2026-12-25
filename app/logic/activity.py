@@ -57,30 +57,39 @@ class ActivityLogic(BaseLogic):
         if rejected:
             return None
 
-        count, reached = await self.store.activity.message_incr_until(
-            self.ds_id, MESSAGES_PER_REWARD,
-        )
-        return count if reached else None
+        return await self.store.activity.message_incr(self.ds_id)
 
-    async def reward_messages(self, author: Member | User, guild: Guild | None, count: int) -> None:
-        headers = await self._reward_headers(author, guild)
-        if headers is not None:
-            result = await self.client.activity_points(message_count=count, headers=headers)
-            self._check_reward_result(result)
+    async def reward_messages(self, author: Member | User, guild: Guild | None) -> None:
+        await self._pay_pending(author, guild, 'message', MESSAGES_PER_REWARD)
 
     async def reward_voice(
         self, author: Member | User, guild: Guild | None, minutes: int, *, flush: bool = False,
     ) -> None:
-        minutes = await self.store.activity.voice_minutes_incr(
+        await self.store.activity.voice_minutes_incr(
             self.ds_id, minutes, VOICE_MINUTES_PER_REWARD, flush=flush,
         )
-        if not minutes:
-            return
+        await self._pay_pending(author, guild, 'voice', VOICE_MINUTES_PER_REWARD)
 
-        headers = await self._reward_headers(author, guild)
-        if headers is not None:
-            result = await self.client.activity_points_voice(voice_minutes=minutes, headers=headers)
+    async def _pay_pending(
+        self, author: Member | User, guild: Guild | None, kind: str, batch_size: int,
+    ) -> None:
+        while True:
+            reservation = await self.store.activity.reserve(
+                self.ds_id, kind, batch_size if kind == 'message' else 1,
+            )
+            if reservation is None:
+                return
+            reward_id, amount = reservation
+            headers = await self._reward_headers(author, guild)
+            if headers is None:
+                return
+            headers = {**headers, 'activity_reward_id': reward_id}
+            if kind == 'message':
+                result = await self.client.activity_points(message_count=amount, headers=headers)
+            else:
+                result = await self.client.activity_points_voice(voice_minutes=amount, headers=headers)
             self._check_reward_result(result)
+            await self.store.activity.acknowledge(self.ds_id, kind, reward_id)
 
     async def _reward_headers(self, author: Member | User, guild: Guild | None) -> dict[str, str] | None:
         user_id = await self.register_discord(author, guild, request_id=self.request_id)

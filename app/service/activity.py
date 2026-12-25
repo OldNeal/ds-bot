@@ -1,4 +1,4 @@
-from app.logic.activity import ActivityLogic
+from app.logic.activity import ActivityLogic, MESSAGES_PER_REWARD
 from app.service.base import BaseService
 
 
@@ -9,8 +9,8 @@ class ActivityService(BaseService):
     async def record_message(self, text: str) -> None:
         try:
             count = await self.logic.count_message(text)
-            if count is not None:
-                await self.logic.reward_messages(self.user, self.guild, count)
+            if count is not None and count >= MESSAGES_PER_REWARD:
+                await self.logic.reward_messages(self.user, self.guild)
         except Exception:
             self.botlog.logger.exception('Не удалось обработать активность Discord в текстовом канале')
 

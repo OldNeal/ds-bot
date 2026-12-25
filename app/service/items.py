@@ -9,7 +9,7 @@ from app.exception.base import BotError, CoreError, PermissionError
 from app.logic.items import ItemLogic
 from app.service.main import BotService
 from app.validate.ds import Answer
-from app.validate.item_action import ItemActionDraft, action_token, item_actions
+from app.validate.item_action import ItemActionDraft, action_token, instance_options, item_actions
 from app.validate.item_input import coerce_setting_input
 from app.validate.item_quantity import MAX_ITEM_VALUE, parse_number
 
@@ -110,7 +110,8 @@ class ItemService(BotService):
 
     async def start_item_use(self, item_id: int, page: int = 0, token: str | None = None, action_page: int = 0) -> Answer:
         item = await self.logic.item(item_id, 'inventory')
-        stack = max((stack for stack in item.stacks or [] if stack.quantity > 0), key=lambda stack: stack.quantity, default=None)
+        stacks = [stack for stack in item.stacks or [] if stack.quantity > 0]
+        stack = max(stacks, key=lambda stack: stack.quantity, default=None)
         actions = item_actions(item.actions)
         if not item.parameters.usable or not stack or not actions:
             raise CoreError('Предмет или действие больше недоступны')
@@ -118,6 +119,21 @@ class ItemService(BotService):
             return Answer(content=self.text.use_actions(item.name),
                           view=self.IKB.use_actions(item_id=item_id, page=page, actions=actions, action_page=action_page), ephemeral=True)
         matches = [tag for tag in actions if token is None or action_token(tag) == token]
+        if not item.parameters.stackable and len(stacks) > 1:
+            if len(matches) == 1:
+                options = instance_options(stacks, actions, matches[0])
+                return Answer(
+                    content='Выберите экземпляр предмета.',
+                    view=self.IKB.use_actions(item_id=item_id, page=page, actions=options,
+                                              action_page=action_page, parent_token=token),
+                    ephemeral=True,
+                )
+            selected = [(tag, candidate) for tag in actions for candidate in stacks
+                        if action_token(f'{tag}:{candidate.id}') == token]
+            if len(selected) != 1:
+                raise CoreError('Экземпляр больше недоступен')
+            tag, stack = selected[0]
+            matches = [tag]
         if len(matches) != 1:
             raise CoreError('Действие больше недоступно')
         tag = matches[0]

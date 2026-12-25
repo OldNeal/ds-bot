@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from app.redis.base import BaseStore
 from app.redis.keys import RedisKeys
 
@@ -68,38 +70,18 @@ end
 return 0
 """
 
-    _MESSAGE_INCR_UNTIL_SCRIPT = """
-local limit = tonumber(ARGV[1])
-
-local count = redis.call('INCR', KEYS[1])
-
-if count < limit then
-    return {count, 0}
-end
-
-redis.call('DEL', KEYS[1])
-return {count, 1}
-"""
-
     _VOICE_MINUTES_SCRIPT = """
 local total = redis.call('INCRBY', KEYS[1], ARGV[1])
-if ARGV[3] == '1' then
-    redis.call('DEL', KEYS[1])
-    return total
-end
-
 local limit = tonumber(ARGV[2])
-if total < limit then
-    return 0
+local ready = total - total % limit
+if ARGV[3] == '1' then
+    ready = total
 end
-
-local remainder = total % limit
-if remainder == 0 then
-    redis.call('DEL', KEYS[1])
-else
-    redis.call('SET', KEYS[1], remainder)
+if ready > 0 then
+    redis.call('DECRBY', KEYS[1], ready)
+    redis.call('INCRBY', KEYS[2], ready)
 end
-return total - remainder
+return ready
 """
 
     async def check_and_update(
@@ -123,23 +105,63 @@ return total - remainder
             dedup_jaccard,
         )
 
-    async def message_incr_until(self, ds_id: int, limit: int) -> tuple[int, bool]:
-        result = await self.client.eval(
-            self._MESSAGE_INCR_UNTIL_SCRIPT,
-            1,
-            RedisKeys.ACTIVITY_MESSAGE_COUNT.format(ds_id=ds_id),
-            limit,
-        )
-        return int(result[0]), bool(result[1])
+    _RESERVE_SCRIPT = """
+local id = redis.call('HGET', KEYS[2], 'id')
+if id then
+    return {id, redis.call('HGET', KEYS[2], 'amount')}
+end
+local count = tonumber(redis.call('GET', KEYS[1]) or '0')
+local minimum = tonumber(ARGV[1])
+if count < minimum then
+    return nil
+end
+local amount = count
+if ARGV[2] == 'message' then
+    amount = minimum
+end
+redis.call('HSET', KEYS[2], 'id', ARGV[3], 'amount', amount)
+return {ARGV[3], tostring(amount)}
+"""
+
+    _ACK_SCRIPT = """
+if redis.call('HGET', KEYS[2], 'id') ~= ARGV[1] then
+    return 0
+end
+local amount = tonumber(redis.call('HGET', KEYS[2], 'amount'))
+redis.call('DECRBY', KEYS[1], amount)
+redis.call('DEL', KEYS[2])
+return 1
+"""
+
+    async def message_incr(self, ds_id: int) -> int:
+        return int(await self.client.incr(RedisKeys.ACTIVITY_MESSAGE_COUNT.format(ds_id=ds_id)))
 
     async def voice_minutes_incr(
         self, ds_id: int, minutes: int, limit: int, *, flush: bool = False,
-    ) -> int:
-        return int(await self.client.eval(
-            self._VOICE_MINUTES_SCRIPT,
-            1,
+    ) -> None:
+        await self.client.eval(
+            self._VOICE_MINUTES_SCRIPT, 2,
             RedisKeys.ACTIVITY_VOICE_MINUTES.format(ds_id=ds_id),
-            minutes,
-            limit,
-            int(flush),
+            self._ready_key(ds_id, 'voice'), minutes, limit, int(flush),
+        )
+
+    def _ready_key(self, ds_id: int, kind: str) -> str:
+        if kind == 'message':
+            return RedisKeys.ACTIVITY_MESSAGE_COUNT.format(ds_id=ds_id)
+        return f'act:discord:voice:ready:{ds_id}'
+
+    def _reservation_key(self, ds_id: int, kind: str) -> str:
+        return f'act:discord:reward:pending:{kind}:{ds_id}'
+
+    async def reserve(self, ds_id: int, kind: str, minimum: int) -> tuple[str, int] | None:
+        result = await self.client.eval(
+            self._RESERVE_SCRIPT, 2, self._ready_key(ds_id, kind),
+            self._reservation_key(ds_id, kind), minimum, kind, uuid4().hex,
+        )
+        return (result[0], int(result[1])) if result else None
+
+    async def acknowledge(self, ds_id: int, kind: str, reward_id: str) -> bool:
+        return bool(await self.client.eval(
+            self._ACK_SCRIPT, 2, self._ready_key(ds_id, kind),
+            self._reservation_key(ds_id, kind), reward_id,
         ))

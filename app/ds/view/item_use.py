@@ -54,7 +54,8 @@ class ItemUseSelectionView(ItemUseView):
 
 
 class ItemUseActionsView(ItemUseView):
-    def add_items(self, item_id, page, actions, action_page):
+    def add_items(self, item_id, page, actions, action_page, parent_token=None):
+        self.parent_token = parent_token
         self.item_id = item_id
         self.page = page
         options = list(actions.items())
@@ -73,7 +74,7 @@ class ItemUseActionsView(ItemUseView):
     async def change_page(self, interaction: Interaction):
         await interaction.response.defer(invisible=True)
         await self.answer(interaction, self.servise.start_item_use(
-            self.item_id, self.page, action_page=self.parse_page(interaction.custom_id)))
+            self.item_id, self.page, self.parent_token, action_page=self.parse_page(interaction.custom_id)))
 
     async def select(self, token: str, interaction: Interaction):
         await interaction.response.defer(invisible=True)

@@ -16,7 +16,7 @@ def add_achievement_button(view: BaseView):
         await view.answer(interaction, service.collection())
         view.stop()
 
-    button = Button(label='Достижения', emoji='🏆', row=0, custom_id='info:achievements')
+    button = Button(label='Достижения', emoji='🏆', row=1, custom_id='info:achievements')
     button.callback = open_achievements
     view.add_item(button)
 

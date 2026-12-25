@@ -38,15 +38,15 @@ class InfoService(BaseService):
     ) -> Answer:
         user_id = (data.purpose or data.user).user_id
         view = BeyonderIKB(BeyonderService, self.ds_id).card_link(user_id, beyonder_list_context)
+        add_profile_button(view, user_id, platform, list_context)
         if user_id == self.logic.user_id:
-            inventory = Button(label='Инвентарь', emoji='🎒', row=0)
+            inventory = Button(label='Инвентарь', emoji='🎒', row=1)
             inventory.callback = self.open_inventory
             view.add_item(inventory)
             add_achievement_button(view)
             effects = Button(label='Эффекты', emoji='✨', row=1, custom_id='info:buffs')
             effects.callback = self.open_buffs
             view.add_item(effects)
-        add_profile_button(view, user_id, platform, list_context)
         return Answer(
             embed=self.text.render(data),
             view=view,

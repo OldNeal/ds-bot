@@ -30,8 +30,8 @@ async def main():
                 settings.telegram_bridge_source_id, settings.telegram_bridge_target_id,
             ))
         await bot.start(settings.token)
-    except Exception as e:
-        botlog.logger.critical(e)
+    except Exception:
+        botlog.logger.opt(exception=True).critical('Ошибка запуска или работы бота')
     finally:
         if bridge_task is not None:
             bridge_task.cancel()
