@@ -100,6 +100,7 @@ class BeyonderText(BaseText):
         if state:
             threshold = state.threshold if state.threshold is not None else '—'
             lines.append(f'🧠 Безумие: {state.points} / {threshold}')
+            lines.extend(cls.madness_details(state))
             if state.threshold is not None and state.points >= state.threshold and state.protected_until:
                 end = datetime.fromisoformat(state.protected_until)
                 if end.tzinfo is None:
@@ -107,6 +108,12 @@ class BeyonderText(BaseText):
                 if end > datetime.now(timezone.utc):
                     lines.append(f'🛡 Защита до: {cls.date(state.protected_until)}')
         return Embed(title=cls.user_name(user), description=cls.md.joined(lines), color=cls.old_neal_color())
+
+    @classmethod
+    def madness_details(cls, state):
+        lines = [f'Стадия: {cls.md(state.stage).escape()}'] if state.stage else []
+        lines.extend(f'• {cls.md(effect).escape()}' for effect in state.effects)
+        return lines
 
     @classmethod
     def history(cls, data: AdvancementHistory) -> Embed:

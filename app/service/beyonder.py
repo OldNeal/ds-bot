@@ -105,7 +105,10 @@ class BeyonderService(BotService):
         if user_id != self.logic.actor_id():
             raise PermissionError()
         data = await self.logic.meditate(points)
-        return Answer(content=f'🧘 Снято безумия: {data.removed}. Потрачено активности: {data.spent}. Осталось безумия: {data.madness.points}; активности: {data.activity_points}.', view=self.IKB.card_return(user_id), ephemeral=True)
+        content = (f'🧘 Снято безумия: {data.removed}. Потрачено активности: {data.spent}. '
+                   f'Осталось безумия: {data.madness.points}; активности: {data.activity_points}.')
+        content += ''.join(f'\n{line}' for line in self.text.madness_details(data.madness))
+        return Answer(content=content, view=self.IKB.card_return(user_id), ephemeral=True)
 
     async def main_info(self, user_id, list_context) -> Answer:
         from app.service.info import InfoService

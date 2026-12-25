@@ -9,6 +9,16 @@ client = clientele_api.APIClient(config=config.Config())
 
 
 
+@client.get('/buffs', response_map={200: schemas.BuffPage, 400: schemas.BaseExceptionResponse, 403: schemas.BaseExceptionResponse, 422: schemas.HTTPValidationError, 432: schemas.BaseExceptionResponse, 500: schemas.BaseExceptionResponse})
+async def buff_list(
+    result: schemas.BuffPage | schemas.BaseExceptionResponse | schemas.HTTPValidationError,
+    history: bool | None = None,
+    page: int | None = None,
+    per_page: int | None = None,
+) -> schemas.BuffPage | schemas.BaseExceptionResponse | schemas.HTTPValidationError:
+    return result
+
+
 @client.get("/settings", response_map={200: schemas.AnswerSettingsMetadata, 403: schemas.BaseExceptionResponse, 422: schemas.HTTPValidationError, 432: schemas.BaseExceptionResponse, 500: schemas.BaseExceptionResponse})
 
 async def settings_metadata(result: schemas.AnswerSettingsMetadata | schemas.BaseExceptionResponse | schemas.HTTPValidationError) -> schemas.AnswerSettingsMetadata | schemas.BaseExceptionResponse | schemas.HTTPValidationError:
@@ -1161,7 +1171,7 @@ async def promocode_exists(result: schemas.AnswerPromoCodeExists | schemas.BaseE
     return result
 
 
-@client.put("/promocode/create", response_map={200: schemas.PromoCodeInfo, 400: schemas.BaseExceptionResponse, 403: schemas.BaseExceptionResponse, 422: schemas.HTTPValidationError, 432: schemas.BaseExceptionResponse, 437: schemas.BaseExceptionResponse, 438: schemas.BaseExceptionResponse, 481: schemas.BaseExceptionResponse, 482: schemas.BaseExceptionResponse, 483: schemas.BaseExceptionResponse, 484: schemas.BaseExceptionResponse, 485: schemas.BaseExceptionResponse, 486: schemas.BaseExceptionResponse, 487: schemas.BaseExceptionResponse, 488: schemas.BaseExceptionResponse, 500: schemas.BaseExceptionResponse})
+@client.put("/promocode/create", response_map={200: schemas.PromoCodeInfo, 400: schemas.BaseExceptionResponse, 403: schemas.BaseExceptionResponse, 404: schemas.BaseExceptionResponse, 422: schemas.BaseExceptionResponse, 432: schemas.BaseExceptionResponse, 437: schemas.BaseExceptionResponse, 438: schemas.BaseExceptionResponse, 481: schemas.BaseExceptionResponse, 482: schemas.BaseExceptionResponse, 483: schemas.BaseExceptionResponse, 484: schemas.BaseExceptionResponse, 485: schemas.BaseExceptionResponse, 486: schemas.BaseExceptionResponse, 487: schemas.BaseExceptionResponse, 488: schemas.BaseExceptionResponse, 500: schemas.BaseExceptionResponse})
 
 async def promocode_create(result: schemas.BaseExceptionResponse | schemas.HTTPValidationError | schemas.PromoCodeInfo, data: schemas.QueryPromoCodeCreate) -> schemas.BaseExceptionResponse | schemas.HTTPValidationError | schemas.PromoCodeInfo:
     """Promocode Create
@@ -1193,7 +1203,7 @@ async def promocode_settings_redact(result: schemas.BaseExceptionResponse | sche
     return result
 
 
-@client.post("/promocode/activate", response_map={200: schemas.AnswerPromoCodeActivation, 400: schemas.BaseExceptionResponse, 403: schemas.BaseExceptionResponse, 422: schemas.HTTPValidationError, 432: schemas.BaseExceptionResponse, 437: schemas.BaseExceptionResponse, 438: schemas.BaseExceptionResponse, 481: schemas.BaseExceptionResponse, 482: schemas.BaseExceptionResponse, 483: schemas.BaseExceptionResponse, 484: schemas.BaseExceptionResponse, 485: schemas.BaseExceptionResponse, 486: schemas.BaseExceptionResponse, 487: schemas.BaseExceptionResponse, 488: schemas.BaseExceptionResponse, 500: schemas.BaseExceptionResponse})
+@client.post("/promocode/activate", response_map={200: schemas.AnswerPromoCodeActivation, 400: schemas.BaseExceptionResponse, 403: schemas.BaseExceptionResponse, 404: schemas.BaseExceptionResponse, 409: schemas.BaseExceptionResponse, 422: schemas.BaseExceptionResponse, 432: schemas.BaseExceptionResponse, 437: schemas.BaseExceptionResponse, 438: schemas.BaseExceptionResponse, 481: schemas.BaseExceptionResponse, 482: schemas.BaseExceptionResponse, 483: schemas.BaseExceptionResponse, 484: schemas.BaseExceptionResponse, 485: schemas.BaseExceptionResponse, 486: schemas.BaseExceptionResponse, 487: schemas.BaseExceptionResponse, 488: schemas.BaseExceptionResponse, 500: schemas.BaseExceptionResponse})
 
 async def promocode_activate(result: schemas.AnswerPromoCodeActivation | schemas.BaseExceptionResponse | schemas.HTTPValidationError, data: schemas.QueryPromoCodeActivate) -> schemas.AnswerPromoCodeActivation | schemas.BaseExceptionResponse | schemas.HTTPValidationError:
     """Promocode Activate

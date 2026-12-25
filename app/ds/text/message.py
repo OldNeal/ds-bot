@@ -1,3 +1,5 @@
+import json
+
 from app.ds.text.base import BaseText
 
 
@@ -13,6 +15,14 @@ class MessageText(BaseText):
             'loss': '☠️ Вы потеряли контроль из-за безумия.',
         }
         text = f"{labels[action]}\nБезумие: {int(payload['points'])} / {int(payload['threshold'])}."
+        if payload.get('stage'):
+            text += f"\nСтадия: {cls.md(payload['stage']).escape()}"
+        try:
+            effects = json.loads(payload.get('effects') or '[]')
+        except (ValueError, TypeError):
+            effects = []
+        if isinstance(effects, list):
+            text += ''.join(f'\n• {cls.md(effect).escape()}' for effect in effects if isinstance(effect, str))
         if action == 'loss':
             text += '\n' + cls.md(payload['result']).escape()
         return text

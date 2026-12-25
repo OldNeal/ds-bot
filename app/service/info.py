@@ -43,12 +43,24 @@ class InfoService(BaseService):
             inventory.callback = self.open_inventory
             view.add_item(inventory)
             add_achievement_button(view)
+            effects = Button(label='Эффекты', emoji='✨', row=1, custom_id='info:buffs')
+            effects.callback = self.open_buffs
+            view.add_item(effects)
         add_profile_button(view, user_id, platform, list_context)
         return Answer(
             embed=self.text.render(data),
             view=view,
             ephemeral=True,
         )
+
+    @staticmethod
+    async def open_buffs(interaction: Interaction):
+        from app.service.buff import BuffService
+
+        await interaction.response.defer(invisible=True)
+        service = await BuffService.from_discord(interaction.user, interaction.guild)
+        answer = await service.collection()
+        await interaction.edit_original_response(content=answer.content, embed=answer.embed, view=answer.view)
 
     @staticmethod
     async def open_inventory(interaction: Interaction):

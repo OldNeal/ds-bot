@@ -9,6 +9,31 @@ import pydantic
 
 from clientele.schemas import ListResponse  # noqa
 
+class BuffSource(pydantic.BaseModel):
+    scope: typing.Literal['personal', 'organization', 'chat', 'global', 'system']
+    source: str
+    bonus: str
+    expires_at: str | None
+    remaining_uses: int | None
+    status: str
+
+
+class BuffInfo(pydantic.BaseModel):
+    definition: str
+    name: str
+    description: str
+    kind: typing.Literal['buff', 'debuff']
+    condition: str | None
+    bonus: str
+    sources: list[BuffSource]
+
+
+class BuffPage(pydantic.BaseModel):
+    page: int
+    pages: int
+    items: list[BuffInfo]
+
+
 class AccountLinkResponse(pydantic.BaseModel):
     request_id: str
     status: str
@@ -201,6 +226,8 @@ class AnswerLeaderboard(pydantic.BaseModel):
 
 
 class MadnessInfo(pydantic.BaseModel):
+    stage: str | None = None
+    effects: list[str] = pydantic.Field(default_factory=list)
     points: int
     threshold: int | None
     daily_growth: int
@@ -979,6 +1006,7 @@ class PromoCodeInfo(pydantic.BaseModel):
     activation_cooldown_seconds: int
     total_activation_count: int
     items: list["PromoCodeItemInfo"]
+    buffs: list["PromoCodeBuffInfo"] = pydantic.Field(default_factory=list)
 
 
 class PromoCodeItemInfo(pydantic.BaseModel):
@@ -990,6 +1018,19 @@ class PromoCodeItemInfo(pydantic.BaseModel):
 class PromoCodeReward(pydantic.BaseModel):
     item_id: int
     quantity: int
+
+
+class PromoCodeBuff(pydantic.BaseModel):
+    definition: str
+    magnitude: float | None = None
+    duration_seconds: int | None = None
+    uses: int | None = None
+
+
+class PromoCodeBuffInfo(PromoCodeBuff):
+    magnitude: float
+    name: str
+    bonus: str
 
 
 class QueryChatSetting(pydantic.BaseModel):
@@ -1056,7 +1097,8 @@ class QueryPromoCodeActivate(pydantic.BaseModel):
 
 class QueryPromoCodeCreate(pydantic.BaseModel):
     code: str
-    items: list["PromoCodeReward"]
+    items: list["PromoCodeReward"] = pydantic.Field(default_factory=list)
+    buffs: list["PromoCodeBuff"] = pydantic.Field(default_factory=list)
     total_activation_limit: int = 1
     user_activation_limit: int | None = 1
     activation_cooldown_seconds: int = 0

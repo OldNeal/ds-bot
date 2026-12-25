@@ -1,4 +1,5 @@
 from .achievement import AchievementCog
+from .buff import BuffCog
 from .account_link import AccountLinkCog
 from .activity import ActivityCog
 from .base import MainCog
@@ -16,6 +17,6 @@ from .voice_activity import VoiceActivityCog
 from .wiki import WikiCog
 
 cogs = [
-    AchievementCog, MainCog, WikiCog, InfoCog, AccountLinkCog, BeyonderCog, ItemCog, UserCog,
+    AchievementCog, BuffCog, MainCog, WikiCog, InfoCog, AccountLinkCog, BeyonderCog, ItemCog, UserCog,
     MenuCog, HelpCog, ShopCog, StatsCog, ActivityCog, VoiceActivityCog, PromoCodeCog, PingCog,
 ]
