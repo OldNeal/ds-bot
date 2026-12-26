@@ -118,7 +118,7 @@ class ItemCardView(ItemView):
         self.profile = profile
         self.add_button('Назад', 'back', self.back)
         if source == 'inventory' and item.quantity:
-            if item.parameters.transferable:
+            if (item.parameters.transferable and item.parameters.player_transfer_allowed):
                 self.add_button(ACTIONS['transfer'], 'transfer', self.transfer)
             actions = item_actions(item.actions) if item.parameters.usable else {}
             if actions and any(stack.quantity > 0 for stack in item.stacks or []):
