@@ -1,7 +1,6 @@
 from functools import partial
 
 from discord import Interaction, NotFound
-from discord.ui import Button
 
 from app.ds.view.base import BaseView
 from app.ds.modal.promocode import PromoCodeModal
@@ -38,17 +37,10 @@ class MenuView(BaseView):
         if show_chat:
             sections += (('chat', 'Сервер', '💬', 4, ChatService, ChatService.menu, ()),)
         for action, label, emoji, row, service_cls, method, args in sections:
-            button = Button(label=label, emoji=emoji, row=row, custom_id=f'menu:{action}')
-            button.callback = partial(self.open_section, service_cls, method, args)
-            self.add_item(button)
-
-        promo = Button(label='Промокод', emoji='🎟️', row=1, custom_id='menu:promo')
-        promo.callback = self.open_promo
-        self.add_item(promo)
-
-        wiki = Button(label='Вики', emoji='📚', row=2, custom_id='menu:wiki')
-        wiki.callback = self.open_wiki
-        self.add_item(wiki)
+            callback = partial(self.open_section, service_cls, method, args)
+            self.add_control(f'menu:{action}', label, callback, emoji=emoji, row=row)
+        self.add_control('menu:promo', 'Промокод', self.open_promo, emoji='🎟️', row=1)
+        self.add_control('menu:wiki', 'Вики', self.open_wiki, emoji='📚', row=2)
 
     async def open_promo(self, interaction: Interaction):
         await interaction.response.send_modal(PromoCodeModal(self.ds_id))
@@ -84,12 +76,9 @@ class WikiMenuView(MenuView):
             ('paths', 'Пути', '📚', WikiService.all_paths),
             ('gas', 'Великие Древние', '📖', WikiService.all_gas),
         ):
-            button = Button(label=label, emoji=emoji, row=0, custom_id=f'menu:wiki:{action}')
-            button.callback = partial(self.open_section, WikiService, method, ())
-            self.add_item(button)
-        back = Button(label='В главное меню', emoji='↩️', row=1, custom_id='menu:wiki:back')
-        back.callback = self.back
-        self.add_item(back)
+            callback = partial(self.open_section, WikiService, method, ())
+            self.add_control(f'menu:wiki:{action}', label, callback, emoji=emoji)
+        self.add_control('menu:wiki:back', 'В главное меню', self.back, emoji='↩️', row=1)
 
     async def back(self, interaction: Interaction):
         await interaction.response.defer(invisible=True)

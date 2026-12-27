@@ -37,12 +37,18 @@ class NewsPaperTests(unittest.IsolatedAsyncioTestCase):
         answer = await service.search('газ', 0)
         self.assertEqual(answer.view.mode, 'search')
         self.assertEqual(answer.view.value, 'газ')
+        self.assertEqual(answer.embed.color.value, NewsPaperText.old_neal_color())
+        self.assertEqual(answer.view.children[0].custom_id, 'news_paper:list_select')
         answer = await service.info(5, ('search', 'газ', 0))
         labels = [getattr(x, 'label', '') for x in answer.view.children]
-        self.assertIn('⚙️ Настройки', labels)
-        self.assertIn('🔕 Отписаться', labels)
-        self.assertNotIn('👑 Захватить', labels)
+        self.assertIn('Настройки', labels)
+        self.assertIn('Отписаться', labels)
+        self.assertNotIn('Захватить', labels)
         self.assertEqual(answer.view.context, ('search', 'газ', 0))
+        self.assertEqual(answer.embed.title, '📰 Газета')
+        button = next(x for x in answer.view.children if x.label == 'Настройки')
+        self.assertEqual(str(button.emoji), '⚙️')
+        self.assertEqual(button.custom_id, 'news_paper:settings')
 
     async def test_notify_fetches_all_pages_and_deduplicates_discord_ids(self):
         service = self.service()
@@ -65,3 +71,18 @@ class NewsPaperTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('roles', payload.get('parse', []))
         chunks = notification_chunks('Новость', [f'<@{i}>' for i in range(1, 201)])
         self.assertTrue(all(len(allowed.to_dict()['users']) <= 80 for _, allowed in chunks))
+
+    async def test_confirmation_styles_and_modal_ids(self):
+        from discord import ButtonStyle
+        from app.ds.modal.news_paper import NewsPaperModal, NewsPaperNotifyModal
+        service = self.service()
+        answer = service.screen('Подтвердить?', screen='confirm', confirm='give')
+        self.assertEqual(answer.view.children[0].style, ButtonStyle.danger)
+        self.assertEqual(answer.view.children[0].label, 'Подтвердить')
+        self.assertEqual(answer.view.children[1].label, 'Отмена')
+        self.assertTrue(NewsPaperModal(answer.view, 'search').custom_id.startswith('news_paper:modal:search:'))
+        answer = service.screen('Подтвердить?', screen='confirm', confirm='delete', paper_id=5)
+        self.assertEqual(answer.view.children[0].style, ButtonStyle.danger)
+        first = NewsPaperNotifyModal(answer.view).to_dict()['custom_id']
+        self.assertTrue(first.startswith('news_paper:modal:notify:'))
+        self.assertNotEqual(first, NewsPaperNotifyModal(answer.view).custom_id)

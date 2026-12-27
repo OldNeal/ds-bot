@@ -1,22 +1,23 @@
 from app.logic.activity import ActivityLogic, MESSAGES_PER_REWARD
-from app.service.base import BaseService
+from app.service.main import BotService
+from app.ds.text.activity import ActivityText
 from app.exception.base import PermissionError
 from app.exception.user import UserAccountNotFoundError
 from app.validate.ds import Answer
 
 
-class ActivityService(BaseService):
+class ActivityService(BotService):
+    text = ActivityText
     logic_class: type[ActivityLogic] = ActivityLogic
     logic: ActivityLogic
 
-    async def limits(self):
+    async def limits(self) -> Answer:
         data = await self.logic.limits()
-        return Answer(content=(
-            f'**⚡ Лимиты активности**\nПолучено · {data.used} / {data.limit}\n'
-            f'Осталось · {data.remaining}\nОчков за сообщение · {data.points_per_message}'
-        ), ephemeral=True)
+        return Answer(embed=self.text.limits(data), ephemeral=True)
 
-    async def reset(self, member=None, *, everyone=False):
+    async def reset(self, member=None, *, everyone=False, confirm=True) -> Answer:
+        if not confirm:
+            return Answer(content=self.text.cancelled, ephemeral=True)
         if not self.ds_id_in_admins:
             raise PermissionError()
         target = None
@@ -25,7 +26,7 @@ class ActivityService(BaseService):
             if target is None:
                 raise UserAccountNotFoundError()
         data = await self.logic.reset(target)
-        return f'✅ Сброшено лимитов · {data.deleted}' if everyone else '✅ Лимит активности сброшен.'
+        return Answer(content=self.text.reset(data, everyone), ephemeral=True)
 
     async def record_message(self, text: str) -> None:
         try:

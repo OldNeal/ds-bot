@@ -1,7 +1,7 @@
 from functools import partial
 
-from discord import SelectOption
-from discord.ui import Button, Select
+from discord import ButtonStyle, SelectOption
+from discord.ui import Select
 
 from app.ds.view.base import BaseView
 
@@ -14,29 +14,28 @@ class SettingsView(BaseView):
         self.group = group.tag if group else None
         self.page = page
         if confirm:
-            self.button('Подтвердить сброс', 'reset')
-            self.button('Отмена', 'refresh')
+            self.add_confirmation('settings:reset', partial(self.action, 'reset'),
+                                  partial(self.action, 'refresh'), danger=True, row=3)
             return
         if options:
-            picker = Select(placeholder='Выберите параметр' if group else 'Выберите группу', row=0,
+            picker = Select(custom_id='settings:choose', row=0,
+                            placeholder='⚙️ Выберите параметр' if group else '⚙️ Выберите группу',
                             options=[SelectOption(label=p.name[:100], value=str(i)) for i, p in enumerate(options)])
             picker.callback = partial(self.choose, picker, group, options, snapshot)
             self.add_item(picker)
             if group:
-                reset = Select(placeholder='Сбросить параметр', row=1, options=[
+                reset = Select(custom_id='settings:reset_one', placeholder='🔄 Сбросить параметр', row=1, options=[
                     SelectOption(label=p.name[:100], value=str(i)) for i, p in enumerate(options) if p.resettable])
                 if reset.options:
                     reset.callback = partial(self.reset_one, reset, options)
                     self.add_item(reset)
-            self.button('Сбросить группу' if group else 'Сбросить всё', 'confirm')
-            self.button('Изменить JSON', 'json')
+            self.button('Сбросить группу' if group else 'Сбросить всё', 'confirm', '🔄')
+            self.button('Изменить JSON', 'json', '📝')
         self.add_button_page(self.navigate, page, pages, row=2)
-        self.button('Назад', 'back')
+        self.button('Назад', 'back', '↩️')
 
-    def button(self, label, action):
-        button = Button(label=label, custom_id=f'settings:{action}', row=3)
-        button.callback = partial(self.action, action)
-        self.add_item(button)
+    def button(self, label, action, emoji, style=ButtonStyle.secondary):
+        self.add_control(f'settings:{action}', label, partial(self.action, action), emoji=emoji, row=3, style=style)
 
     async def choose(self, picker, group, options, snapshot, interaction):
         item = options[int(picker.values[0])]

@@ -1,4 +1,4 @@
-from discord import Option, SlashCommandGroup
+from discord import Option, OptionChoice, SlashCommandGroup
 
 from app.ds.cogs.base import BaseCog
 from app.service.buff_admin import BuffAdminService
@@ -10,7 +10,7 @@ class BuffAdminCog(BaseCog):
 
     async def send(self, ctx, result):
         answer = await result
-        await ctx.respond(content=answer.content, view=answer.view, ephemeral=True)
+        await ctx.respond(content=answer.content, embed=answer.embed, view=answer.view, ephemeral=True)
 
     @buff.command(name='catalog', description='Каталог эффектов')
     async def catalog(self, ctx):
@@ -26,7 +26,13 @@ class BuffAdminCog(BaseCog):
 
     @buff.command(name='grant', description='Выдать эффект')
     async def grant(self, ctx, definition=Option(str, description='Код эффекта', max_length=100),
-                    scope=Option(str, description='Область', choices=['personal', 'organization', 'chat', 'server', 'global']),
+                    scope=Option(str, description='Область', choices=[
+                        OptionChoice('Личный', 'personal'),
+                        OptionChoice('Организация', 'organization'),
+                        OptionChoice('Чат', 'chat'),
+                        OptionChoice('Сервер', 'server'),
+                        OptionChoice('Все игроки', 'global'),
+                    ]),
                     target_id=Option(int, description='Внутренний ID получателя', default=None, min_value=1),
                     magnitude=Option(float, description='Величина', default=None),
                     duration=Option(int, description='Срок в секундах', default=None, min_value=1),

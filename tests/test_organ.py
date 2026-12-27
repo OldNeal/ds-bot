@@ -2,7 +2,8 @@ import unittest
 from types import SimpleNamespace as N
 from unittest.mock import AsyncMock
 
-from app.ds.view.organ import OrganModal, OrganView
+from app.ds.modal.organ import OrganModal
+from app.ds.view.organ import OrganView
 from app.exception.base import CoreError
 from app.logic.organ import OrganLogic
 from app.service.organ import OrganService
@@ -21,6 +22,7 @@ class OrganTests(unittest.IsolatedAsyncioTestCase):
         service = object.__new__(OrganService)
         service.ds_id = 123
         service.logic = N()
+        service.add_ikb()
         return service
 
     async def test_core_signatures_use_user_ids_and_no_legacy_body(self):
@@ -41,14 +43,14 @@ class OrganTests(unittest.IsolatedAsyncioTestCase):
         data = N(organ=organ, for_buttons=permissions(is_delete=True, is_redact_setting=True))
         view = OrganView(OrganService, 123, mode='info', data=data, back=None)
         labels = [x.label for x in view.children]
-        self.assertIn('🗑️ Удалить', labels)
-        self.assertIn('⚙️ Настройки', labels)
-        self.assertNotIn('📣 Объявление', labels)
+        self.assertIn('Удалить', labels)
+        self.assertIn('Настройки', labels)
+        self.assertNotIn('Объявление', labels)
         data.for_buttons = permissions(organ_id=8, is_delete=True, is_redact_setting=True)
         view = OrganView(OrganService, 123, mode='info', data=data, back=None)
         labels = [x.label for x in view.children]
-        self.assertNotIn('🗑️ Удалить', labels)
-        self.assertNotIn('⚙️ Настройки', labels)
+        self.assertNotIn('Удалить', labels)
+        self.assertNotIn('Настройки', labels)
 
     async def test_confirmation_does_not_mutate_before_acceptance(self):
         service = self.service()
@@ -82,7 +84,7 @@ class OrganTests(unittest.IsolatedAsyncioTestCase):
         service = self.service()
         service.logic.search = AsyncMock(return_value=N(
             page=N(number=2, max=4), count=1,
-            organs=[N(id=7, name='Организация', member_counts=3)]))
+            organs=[N(id=7, name='Организация', member_counts=3, emodzi=None)]))
         answer = await service.search('Найти', 2)
         self.assertEqual(answer.view.state['value'], 'Найти')
         self.assertEqual(answer.view.state['page'], 2)
@@ -103,7 +105,7 @@ class OrganTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(answer.view.state['kind'], 'top_days')
         service.logic.top_days.assert_awaited_once_with(0)
         menu = await service.menu()
-        self.assertIn('↩️ В главное меню', [item.label for item in menu.view.children])
+        self.assertIn('В главное меню', [item.label for item in menu.view.children])
 
     async def test_discord_announcement_notification(self):
         from app.service.message import MessageSender
@@ -123,6 +125,35 @@ class OrganTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('top_days', [cmd.name for cmd in group.subcommands])
         for command in group.subcommands:
             self.assertNotIn('ctx', [option.name for option in command.options])
+
+    async def test_consistent_component_style_and_stable_ids(self):
+        from discord import ButtonStyle
+        from app.ds.text.base import BaseText
+
+        service = self.service()
+        menu = await service.menu()
+        self.assertEqual(menu.content, '**🏛️ Организации**\nВыберите действие.')
+        for item in menu.view.children:
+            self.assertTrue(item.custom_id.startswith('organ:menu:'))
+            self.assertIsNotNone(item.emoji)
+            self.assertNotIn(str(item.emoji), item.label)
+        danger = await service.confirm('delete', organ_id=7)
+        self.assertEqual(danger.view.children[0].style, ButtonStyle.danger)
+        self.assertEqual(danger.view.children[1].style, ButtonStyle.secondary)
+        self.assertEqual(danger.view.children[0].label, 'Подтвердить')
+        restore = await service.confirm('restore', organ_id=7)
+        self.assertEqual(restore.view.children[0].style, ButtonStyle.success)
+        service.logic.search = AsyncMock(return_value=N(
+            page=N(number=1, max=3), count=1,
+            organs=[N(id=7, name='Организация', member_counts=3, emodzi=None)]))
+        result = await service.search('Орг', 1)
+        self.assertEqual(result.embed.color.value, BaseText.old_neal_color())
+        self.assertIn('Организация', result.embed.description)
+        ids = [item.custom_id for item in result.view.children]
+        self.assertEqual(len(ids), len(set(ids)))
+        page_buttons = [item for item in result.view.children if item.row == 1]
+        self.assertEqual(page_buttons[2].label, 'Страница 2 из 3')
+        self.assertEqual(result.view.parse_page(page_buttons[-1].custom_id), 2)
 
 
 if __name__ == '__main__':

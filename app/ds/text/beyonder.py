@@ -27,6 +27,24 @@ ADVANCEMENT_LABELS = {
 
 
 class BeyonderText(BaseText):
+    @classmethod
+    def meditation(cls, price, maximum):
+        return cls.panel('🧘 Медитация', (
+            f'Сколько очков безумия снять? За каждое нужно **{price}** очков активности.\n'
+            f'Введите число от 1 до {maximum} или выберите «Снять максимум».'
+        ))
+
+    @classmethod
+    def meditation_confirm(cls, points, cost):
+        return cls.panel('🧘 Медитация', f'Снять **{points}** очков безумия за **{cost}** очков активности?')
+
+    @classmethod
+    def promotion_paths(cls, count, query):
+        if not count:
+            return cls.panel('⚗️ Выбор пути', 'Пути не найдены. Нажмите «Поиск» и измените запрос.')
+        description = f'Найдено путей: **{count}**.' if query else 'Выберите группу и путь для продвижения.'
+        return cls.panel('⚗️ Выбор пути', description)
+
     @staticmethod
     def user_name(user: AnswerUserBody) -> str:
         discord = user.discord

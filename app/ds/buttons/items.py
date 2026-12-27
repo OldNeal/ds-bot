@@ -2,6 +2,16 @@ from app.ds.buttons.base import BaseIKB
 
 
 class ItemIKB(BaseIKB):
+    def action_catalog(self, actions, page, pages):
+        from app.ds.view.action_use import ActionCatalogView
+
+        return ActionCatalogView(self.service_cls, self.ds_id, actions=actions, page=page, pages=pages)
+
+    def confirm_catalog(self, action, page, actor_id):
+        from app.ds.view.action_use import ActionConfirmView
+
+        return ActionConfirmView(self.service_cls, self.ds_id, action=action, page=page, actor_id=actor_id)
+
     def use_selection(self, **kwargs):
         from app.ds.view.item_use import ItemUseSelectionView
 

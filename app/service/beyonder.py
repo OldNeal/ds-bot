@@ -64,7 +64,6 @@ class BeyonderService(BotService):
     async def meditation_menu(self, user_id) -> Answer:
         if user_id != self.logic.actor_id():
             raise PermissionError()
-        from app.ds.view.beyonder import BeyonderMeditationView
         data = await self.logic.info(user_id)
         state = data.madness
         if not state or not state.points or not state.meditation_price:
@@ -76,11 +75,9 @@ class BeyonderService(BotService):
                 content=f'Для медитации нужно хотя бы {price} очков активности.',
                 view=self.IKB.card_return(user_id), ephemeral=True,
             )
-        view = BeyonderMeditationView(service_cls=self.__class__, ds_id=self.ds_id, user_id=user_id)
         return Answer(
-            content=f'🧘 Сколько очков безумия снять? За каждое нужно {price} очков активности. '
-                    f'Введите число от 1 до {maximum} или выберите «Снять максимум».',
-            view=view, ephemeral=True,
+            embed=self.text.meditation(price, maximum),
+            view=self.IKB.meditation(user_id), ephemeral=True,
         )
 
     async def prepare_meditation(self, user_id, value) -> Answer:
@@ -97,9 +94,10 @@ class BeyonderService(BotService):
                 raise ValueError
         except ValueError:
             raise BeyonderInvalidPointsError() from None
-        from app.ds.view.beyonder import BeyonderMeditationConfirmView
-        view = BeyonderMeditationConfirmView(service_cls=self.__class__, ds_id=self.ds_id, user_id=user_id, points=points)
-        return Answer(content=f'🧘 Снять {points} очков безумия за {points * state.meditation_price} очков активности?', view=view, ephemeral=True)
+        return Answer(
+            embed=self.text.meditation_confirm(points, points * state.meditation_price),
+            view=self.IKB.meditation(user_id, points), ephemeral=True,
+        )
 
     async def confirm_meditation(self, user_id, points) -> Answer:
         if user_id != self.logic.actor_id():
@@ -282,17 +280,15 @@ class BeyonderService(BotService):
         return await getattr(service, method)(path_id=path_id, **kwargs)
 
     async def promotion_paths(self, user_id, admin, query=None, page=0, group=None, selected=None, seq=None):
-        from discord import Embed
-        from app.ds.view.beyonder import PromotionPathsView
-        from app.validate.ds import Answer
         if user_id != self.logic.actor_id() and not self.admin(admin):
             raise PermissionError()
-        if query:
-            data = await self.logic.client.search_path(query, page=0, per_page=100)
-        else:
-            data = await self.logic.client.get_paths()
+        data = await self.logic.promotion_paths(query)
         paths = sorted(data.paths or [], key=lambda p: p.path_id)
-        description = f'Найдено: {len(paths)}' + (f' · стр. {page+1}' if query else '')
-        return Answer(embed=Embed(title='⚗️ Выберите путь', description=description),
-            view=PromotionPathsView(service_cls=type(self), ds_id=self.ds_id, user_id=user_id,
-                                    admin=admin, paths=paths, query=query, page=page, group=group, selected=selected, seq=seq), ephemeral=True)
+        return Answer(
+            embed=self.text.promotion_paths(len(paths), query),
+            view=self.IKB.promotion_paths(
+                user_id=user_id, admin=admin, paths=paths, query=query, page=page,
+                group=group, selected=selected, seq=seq,
+            ),
+            ephemeral=True,
+        )

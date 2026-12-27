@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from discord import Interaction, SelectOption
-from discord.ui import View, Item, Select, Button
+from discord import ButtonStyle, Interaction
+from discord.ui import View, Item, Button
 from typing import TYPE_CHECKING, Any, Coroutine
 
 from app.exception.base import BotError, PythonError, ALienCallbackError
@@ -22,7 +22,20 @@ class BaseView(View):
         self.add_items(**kwargs)
 
     def add_items(self, **kwargs):
-        pass 
+        pass
+
+    def add_control(
+        self, custom_id: str, label: str | None, callback, *,
+        emoji: str | None = None, row: int | None = 0, style: ButtonStyle = ButtonStyle.secondary,
+    ) -> None:
+        button = Button(custom_id=custom_id, label=label, emoji=emoji, row=row, style=style)
+        button.callback = callback
+        self.add_item(button)
+
+    def add_confirmation(self, prefix: str, confirm, cancel, *, danger: bool = False, row: int = 0) -> None:
+        self.add_control(f'{prefix}:confirm', 'Подтвердить', confirm, emoji='✅', row=row,
+                         style=ButtonStyle.danger if danger else ButtonStyle.success)
+        self.add_control(f'{prefix}:cancel', 'Отмена', cancel, emoji='❌', row=row)
 
     async def interaction_check(self, interaction: Interaction):
         if self.is_author_check and interaction.user.id != self.ds_id:
@@ -51,12 +64,13 @@ class BaseView(View):
         last_page = max(0, max_page - 1)
         back_page_10 = Button(emoji='⏮️', custom_id=f'back_page_10:{max(0, page - 5)}', disabled=page <= 0, row=row)
         back_page = Button(emoji='◀️', custom_id=f'back_page:{max(0, page - 1)}', disabled=page <= 0, row=row)
-        this_page = Button(label=f'📄 Страница {page + 1}/{max_page}', disabled=True, row=row)
+        this_page = Button(label=f'Страница {page + 1} из {max_page}', emoji='📄',
+                           custom_id=f'page:{page}', disabled=True, row=row)
         next_page = Button(emoji='▶️', custom_id=f'next_page:{min(last_page, page + 1)}', disabled=page >= last_page, row=row)
         next_page_10 = Button(emoji='⏭️', custom_id=f'next_page_10:{min(last_page, page + 5)}', disabled=page >= last_page, row=row)
         return back_page_10, back_page, this_page, next_page, next_page_10
 
-    def add_button_page(self, callback, page: int = 0, max_page: int = 0, row: int = 1):   
+    def add_button_page(self, callback, page: int = 0, max_page: int = 0, row: int = 1):
         self.page = page
         self.max_page = max_page
         if max_page > 1:
@@ -83,7 +97,6 @@ class BaseView(View):
             content=answer.content,
             embed=answer.embed,
             view=answer.view,
-            **({'attachments': []} if getattr(self, 'clear_attachments_on_answer', False) else {}),
             delete_after=ttl
             )
         return interaction

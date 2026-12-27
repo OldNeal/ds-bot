@@ -1,7 +1,6 @@
 import asyncio
 
 from config import bot, settings, scheduler
-from app.card.client import client as card_client
 from app.logic.base import BaseLogic as logic
 from app.logging.base import global_botlog as botlog
 from app.redis.store import store
@@ -40,7 +39,6 @@ async def main():
         if scheduler.running:
             scheduler.shutdown(wait=False)
             await asyncio.sleep(0)
-        await card_client.aclose()
         await store.close()
         botlog.stop()
 

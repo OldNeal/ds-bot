@@ -8,6 +8,45 @@ RESULTS = {'transfer': 'Передано', 'give': 'Выдано', 'take': 'Из
 
 
 class ItemText(BaseText):
+    @classmethod
+    def action_description(cls, action):
+        lines = [cls.md(action.description or '').escape()]
+        if action.price is not None:
+            unit = 'за каждое введённое очко' if action.min_points is not None else 'за применение'
+            lines.append(f'Стоимость: {action.price} очков активности {unit}.')
+        if not action.available:
+            reason = cls.md(action.reason or 'причина не указана').escape()
+            lines.append(f'⛔ Недоступно: {reason}')
+        return '\n'.join(filter(None, lines))
+
+    @classmethod
+    def action_catalog(cls, entries, notice):
+        lines = [notice, cls.menu_title('✨ Действия', 'Выберите действие или откройте предметы.')]
+        for action in entries:
+            lines.append(f'**{cls.md(action.name).escape()}**\n{cls.action_description(action)}')
+        return '\n\n'.join(filter(None, lines))[:2000]
+
+    @classmethod
+    def confirm_action(cls, action):
+        if action.min_points is None:
+            prompt = 'Подтвердите выполнение действия.'
+        elif action.min_points == 0:
+            prompt = 'Укажите расход очков активности. Введите 0, чтобы посмотреть прогресс.'
+        else:
+            prompt = 'Укажите, сколько очков безумия снять.'
+        return cls.panel(f'✨ {action.name}', f'{cls.action_description(action)}\n\n{prompt}')
+
+    @staticmethod
+    def action_result(result):
+        if hasattr(result, 'removed'):
+            return (f'🧘 Снято очков безумия: {result.removed}. Потрачено очков активности: {result.spent}.\n'
+                    f'Осталось очков безумия: {result.madness.points}. Очков активности: {result.activity_points}.')
+        if hasattr(result, 'buff'):
+            return (f'✅ Способность применена. Эффект: {result.buff.definition}.\n'
+                    f'Потрачено очков активности: {result.spent}. Осталось: {result.activity_points}.')
+        from app.ds.text.beyonder import BeyonderText
+        return BeyonderText.study(result)
+
     @staticmethod
     def use_selection(has_items: bool) -> str:
         return 'Выберите предмет для использования.' if has_items else 'На этой странице нет предметов для использования.'

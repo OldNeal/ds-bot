@@ -9,20 +9,20 @@ from app.ds.view.base import BaseView
 class HelpView(BaseView):
     def add_items(self, *, screen, title=None, pages=None, page=0, settings_options=None):
         if screen == 'main':
-            self.add_action('ask', 'Спросить ИИ о командах', '🤖', 1)
             self.add_action('commands', 'Список команд', '🕹️', 0)
             self.add_action('beyonder_system', 'Система потусторонних', '⚗️', 0)
             self.add_action('madness_help', 'Безумие', '🌀', 0)
-            self.add_action('settings_help', 'Параметры настроек', '⚙️', 0)
+            self.add_action('settings_help', 'Настройки', '⚙️', 1)
+            self.add_action('ask', 'Спросить ИИ о командах', '🤖', 1)
             settings = self.service_cls.settings
             for label, emoji, url, row in (
-                ('Гайд на бота', '📖', settings.docs_url, 1),
-                ('Газета Старого Нила', '📰', settings.news_url, 1),
-                ('Политика конфиденциальности', '🔒', settings.privacy_url, 2),
-                ('Пользовательское соглашение', '📄', settings.terms_url, 2),
+                ('Руководство', '📖', settings.docs_url, 2),
+                ('Газета Старого Нила', '📰', settings.news_url, 2),
+                ('Политика конфиденциальности', '🔒', settings.privacy_url, 3),
+                ('Пользовательское соглашение', '📄', settings.terms_url, 3),
             ):
                 self.add_item(Button(label=label, emoji=emoji, url=url, row=row, style=ButtonStyle.link))
-            self.add_action('back_to_menu', 'В главное меню', '↩️', 3)
+            self.add_action('back_to_menu', 'В главное меню', '↩️', 4)
             return
 
         if settings_options is not None:
@@ -40,9 +40,7 @@ class HelpView(BaseView):
         self.add_action('main', 'Назад', '↩️', 3)
 
     def add_action(self, action, label, emoji, row):
-        button = Button(label=label, emoji=emoji, row=row, custom_id=f'help:{action}')
-        button.callback = partial(self.open_section, action)
-        self.add_item(button)
+        self.add_control(f'help:{action}', label, partial(self.open_section, action), emoji=emoji, row=row)
 
     def add_selector(self, kind, placeholder, entries, selected, row, callback):
         select = Select(

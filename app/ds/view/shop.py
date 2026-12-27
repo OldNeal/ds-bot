@@ -1,9 +1,9 @@
 from discord import Interaction, SelectOption
-from discord.ui import Button, InputText, Select
+from discord.ui import Button, Select
 
 from app.core.schemas import ItemInfo
 from app.ds.view.base import BaseView
-from app.ds.modal.base import BaseModal
+from app.ds.modal.shop import ShopQuantityModal
 from app.exception.base import CoreError
 from app.validate.shop import has_free_price, offer_token, price_token, purchase_limit
 
@@ -36,7 +36,7 @@ class ShopCatalogView(ShopView):
             select.callback = self.select
             self.add_item(select)
         self.add_button_page(self.to_page, page, pages)
-        button = Button(label='В меню', emoji='↩️', custom_id='shop:menu', row=2)
+        button = Button(label='В главное меню', emoji='↩️', custom_id='shop:menu', row=2)
         button.callback = self.menu
         self.add_item(button)
 
@@ -107,28 +107,6 @@ class ShopOfferView(ShopView):
                 raise
             return
         await interaction.response.send_modal(ShopQuantityModal(self, interaction.data['values'][0]))
-
-
-class ShopQuantityModal(BaseModal):
-    update_message = True
-
-    def __init__(self, view, token):
-        super().__init__(title='Купить товар', service_cls=view.service_cls, ds_id=view.ds_id)
-        self.view, self.token = view, token
-        self.quantity = InputText(label=f'Количество (от 1 до {view.maximum})', max_length=10, value='1')
-        self.add_item(self.quantity)
-
-    async def submit(self, interaction: Interaction, service):
-        if self.view.closed:
-            raise CoreError('Покупка уже обрабатывается.')
-        self.view.closed = True
-        try:
-            answer = await service.buy(self.token, self.view.page, self.quantity.value or '')
-        except CoreError as error:
-            if isinstance(error.code, int) and 400 <= error.code < 500:
-                self.view.closed = False
-            raise
-        await self.answer(interaction, answer)
 
 
 class ShopResultView(ShopView):

@@ -16,16 +16,16 @@ class NewsPaperCog(BaseCog):
     @commands.slash_command(name='newspaper', description='Открыть меню газет')
     async def newspaper(self, ctx: SlashContext[NewsPaperService]):
         answer = await ctx.service.menu()
-        await ctx.respond(content=answer.content, view=answer.view, ephemeral=answer.ephemeral)
+        await ctx.respond(content=answer.content, embed=answer.embed, view=answer.view, ephemeral=answer.ephemeral)
 
     @commands.slash_command(name='newspaper_search', description='Найти газету')
     async def newspaper_search(self, ctx: SlashContext[NewsPaperService], name: str = Option(description='Название газеты', max_length=100)):
         await ctx.defer_answer()
         answer = await ctx.service.search(name)
-        await ctx.interaction.edit_original_response(content=answer.content, view=answer.view)
+        await ctx.interaction.edit_original_response(content=answer.content, embed=answer.embed, view=answer.view)
 
     async def send_answer(self, ctx, answer):
-        await ctx.interaction.edit_original_response(content=answer.content, view=answer.view)
+        await ctx.interaction.edit_original_response(content=answer.content, embed=answer.embed, view=answer.view)
 
     @commands.slash_command(name='sub', description='Подписаться на газету')
     async def sub(self, ctx: SlashContext[NewsPaperService], paper_id: int = Option(int, description='ID газеты', min_value=1)):

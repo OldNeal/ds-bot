@@ -5,7 +5,9 @@ from typing import TYPE_CHECKING
 from discord import Interaction
 from discord.ui import InputText, Label
 
-from app.ds.modal.base import BaseDesignerModal
+from app.ds.modal.base import BaseDesignerModal, BaseModal
+from app.ds.text.items import ACTIONS
+from app.validate.item_quantity import MAX_ITEM_VALUE, parse_number
 
 if TYPE_CHECKING:
     from app.service.items import ItemService
@@ -45,3 +47,42 @@ class ItemTransferModal(BaseDesignerModal['ItemService']):
             (self.oldneal_id.value or '').strip(),
         )
         await self.answer(interaction, answer)
+
+
+class ItemSearchModal(BaseModal):
+    update_message = True
+
+    def __init__(self, view):
+        super().__init__(title='Поиск предметов', service_cls=view.service_cls, ds_id=view.ds_id)
+        self.view = view
+        self.query = InputText(label='Название, тег или ID', max_length=100)
+        self.add_item(self.query)
+
+    async def submit(self, interaction: Interaction, service):
+        options = self.view.options() | {'query': self.query.value.strip()}
+        await self.answer(interaction, await service.show_list(self.view.source, **options))
+
+
+class ItemActionModal(BaseModal):
+    update_message = True
+
+    def __init__(self, view):
+        super().__init__(title=ACTIONS[view.action], service_cls=view.service_cls, ds_id=view.ds_id)
+        self.view = view
+        self.quantity = InputText(label='Количество', max_length=10, value=str(view.quantity or 1))
+        self.discord_id = InputText(label='ID Discord', max_length=20, required=False)
+        self.oldneal_id = InputText(label='ID OldNeal', max_length=10, required=False)
+        for field in (self.quantity, self.discord_id, self.oldneal_id):
+            self.add_item(field)
+
+    async def submit(self, interaction: Interaction, service):
+        view = self.view
+        quantity = parse_number(self.quantity.value, MAX_ITEM_VALUE)
+        recipient = view.recipient or await service.recipient_id(
+            discord_id=self.discord_id.value, oldneal_id=self.oldneal_id.value,
+        )
+        if recipient is None:
+            recipient = service.actor_id()
+        await self.answer(interaction, await service.start_action(
+            view.action, view.item_id, view.source, quantity=quantity, recipient=recipient,
+        ))

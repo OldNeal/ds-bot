@@ -41,11 +41,11 @@ def test_notifications():
 
 def test_meditation_confirmation_and_maximum():
     async def run():
-        service = object.__new__(BeyonderService)
-        service.ds_id = 123
+        service = BeyonderService(SimpleNamespace(id=123), user_id=1)
         service.logic = SimpleNamespace(actor_id=lambda: 1, info=AsyncMock(return_value=SimpleNamespace(madness=state(), activity_points=27)))
         answer = await service.prepare_meditation(1, 'max')
-        assert '5' in answer.content and '25' in answer.content
+        assert '**5**' in answer.embed.description and '**25**' in answer.embed.description
+        assert answer.embed.color.value == BeyonderText.old_neal_color()
         assert answer.view.points == 5
         answer = await service.prepare_meditation(1, '3')
         assert answer.view.points == 3

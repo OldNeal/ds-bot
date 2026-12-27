@@ -16,8 +16,8 @@ class WikiView(BaseView):
         from app.service.beyonder import BeyonderService
 
         buttons = kwargs.pop('buttons', None)
-        drink = Button(label='Выпить зелье', emoji='🧪', row=4)
-        stats = Button(label='Статистика', emoji='📊', row=4)
+        drink = Button(label='Выпить зелье', emoji='🧪', row=4, custom_id='wiki:drink')
+        stats = Button(label='Статистика', emoji='📊', row=4, custom_id='wiki:stats')
 
         async def open_stats(interaction: Interaction):
             await interaction.response.defer()
@@ -46,7 +46,7 @@ class WikiView(BaseView):
         if buttons is not None and not buttons.is_beyonder:
             self.add_item(drink)
         elif buttons is not None and buttons.can_upseq:
-            button = Button(label='Продвинуться', emoji='🚀', row=4)
+            button = Button(label='Продвинуться', emoji='🚀', row=4, custom_id='wiki:advance')
             button.callback = advance
             self.add_item(button)
         self.add_item(stats)

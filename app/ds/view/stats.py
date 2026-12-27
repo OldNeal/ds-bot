@@ -1,25 +1,9 @@
 from discord import Interaction, SelectOption
-from discord.ui import Button, InputText, Select
+from discord.ui import Button, Select
 
-from app.ds.modal.base import BaseModal
+from app.ds.modal.stats import StatsSearchModal
 from app.ds.text.stats import LEADERBOARD_TITLES
 from app.ds.view.base import BaseView
-
-
-class StatsSearchModal(BaseModal):
-    update_message = True
-
-    def __init__(self, view):
-        super().__init__(title='Поиск пути', service_cls=view.service_cls, ds_id=view.ds_id)
-        self.query = InputText(label='Название пути', max_length=100)
-        self.add_item(self.query)
-
-    async def submit(self, interaction, service):
-        value = (self.query.value or '').strip()
-        if not value:
-            await self.answer(interaction, await service.all())
-            return
-        await self.answer(interaction, await service.paths(value, 0))
 
 
 class StatsView(BaseView):

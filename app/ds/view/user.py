@@ -264,7 +264,7 @@ class UserSettingsView(BaseView):
             if snapshot.editable_parameters(group):
                 options.append(SelectOption(label=group.name[:100], emoji='⚙️', value=f'group:{group.tag}'))
         options.append(SelectOption(label='JSON', emoji='📄', value='json'))
-        select = Select(placeholder='⚙️ Выберите группу настроек', options=options, row=0)
+        select = Select(placeholder='⚙️ Выберите группу настроек', options=options, row=0, custom_id='user:group')
         select.callback = self.open_group
         self.add_item(select)
         self.add_button('Витрина достижений', self.open_showcase, emoji='🏆', row=1)
@@ -272,7 +272,7 @@ class UserSettingsView(BaseView):
         self.add_button('К аккаунту', self.open_profile, emoji='↩️', row=1)
 
     def add_button(self, label, callback, *, emoji, row, style=ButtonStyle.secondary):
-        button = Button(label=label, emoji=emoji, row=row, style=style)
+        button = Button(label=label, emoji=emoji, row=row, style=style, custom_id=f'user:{callback.__name__}')
         button.callback = callback
         self.add_item(button)
 

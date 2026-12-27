@@ -38,43 +38,28 @@ class ItemService(BotService):
     IKB: ItemIKB
 
     async def action_catalog(self, page: int = 0, notice: str | None = None) -> Answer:
-        from app.ds.view.action_use import ActionCatalogView
         self.actor_id()
         actions = [action for action in await self.logic.actions() if action.source != 'item']
         pages = max(1, (len(actions) + 24) // 25)
         page = max(0, min(page, pages - 1))
         entries = actions[page * 25:(page + 1) * 25]
-        lines = []
-        for action in entries:
-            details = action.description or ''
-            if action.price is not None:
-                details += f' Стоимость: {action.price} очков активности' + (' за каждое введённое очко.' if action.min_points is not None else ' за применение.')
-            if not action.available:
-                details += f' Недоступно: {action.reason or "причина не указана"}.'
-            lines.append(f'**{action.name}** — {details}')
-        content = '\n'.join(filter(None, [notice, '✨ **Действия**\nВыберите действие или откройте предметы.', *lines]))
-        return Answer(content=content[:2000], view=ActionCatalogView(
-            self.__class__, self.ds_id, actions=entries, page=page, pages=pages), ephemeral=True)
+        return Answer(
+            content=self.text.action_catalog(entries, notice),
+            view=self.add_ikb().action_catalog(entries, page, pages),
+            ephemeral=True,
+        )
 
     async def prepare_catalog_action(self, code: str, page: int = 0) -> Answer:
-        from app.ds.view.action_use import ActionConfirmView
         action = next((a for a in await self.logic.actions() if a.source != 'item' and a.code == code), None)
         if action is None:
             raise CoreError('Действие больше недоступно')
         if not action.available:
             raise CoreError(action.reason or 'Действие недоступно')
-        prompt = f'✨ **{action.name}**\n{action.description}'
-        if action.price is not None:
-            prompt += f'\nСтоимость: {action.price} очков активности' + (' за каждое введённое очко.' if action.min_points is not None else ' за применение.')
-        if action.min_points is not None:
-            if action.min_points == 0:
-                prompt += '\nУкажите расход очков активности. Введите 0 для просмотра прогресса.'
-            else:
-                prompt += '\nУкажите, сколько очков безумия снять.'
-        else:
-            prompt += '\nПодтвердите выполнение.'
-        return Answer(content=prompt, view=ActionConfirmView(
-            self.__class__, self.ds_id, action=action, page=page, actor_id=self.actor_id()), ephemeral=True)
+        return Answer(
+            embed=self.text.confirm_action(action),
+            view=self.IKB.confirm_catalog(action, page, self.actor_id()),
+            ephemeral=True,
+        )
 
     async def confirm_catalog_action(self, action, page, actor_id, points, request_id) -> Answer:
         if self.actor_id() != actor_id:
@@ -82,15 +67,7 @@ class ItemService(BotService):
         if action.min_points is not None and (points is None or points < action.min_points):
             raise CoreError(f'Введите целое число не меньше {action.min_points}.')
         result = (await self.logic.execute(action.code, points, request_id)).result
-        if hasattr(result, 'removed'):
-            notice = (f'Снято безумия: {result.removed}. Потрачено активности: {result.spent}. '
-                      f'Осталось безумия: {result.madness.points}; активности: {result.activity_points}.')
-        elif hasattr(result, 'buff'):
-            notice = (f'Способность применена. Потрачено активности: {result.spent}; '
-                      f'осталось: {result.activity_points}. Эффект: {result.buff.definition}.')
-        else:
-            from app.ds.text.beyonder import BeyonderText
-            notice = BeyonderText.study(result)
+        notice = self.text.action_result(result)
         try:
             return await self.action_catalog(page, notice=notice)
         except BotError:

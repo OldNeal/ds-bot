@@ -2,7 +2,16 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+from discord import ButtonStyle
+
 from app.core.schemas import PromoCodeBuff, QueryPromoCodeCreate
+from app.ds.text.base import BaseText
+from app.ds.text.buff_admin import BuffAdminText
+from app.ds.text.history_edit import HistoryEditText
+from app.ds.text.promocode_admin import PromoCodeAdminText
+from app.ds.view.buff_admin import AdminConfirmView
+from app.ds.view.history_edit import HistoryEditConfirmView
+from app.ds.view.promocode_admin import PromoRewardView
 from app.exception.base import CoreError, PermissionError
 from app.logic.buff_admin import BuffAdminLogic
 from app.logic.history_edit import HistoryEditLogic
@@ -39,6 +48,14 @@ class HistoryTests(unittest.IsolatedAsyncioTestCase):
                 await editor.create(8, object(), actor)
         editor.logic.create.assert_not_awaited()
 
+    async def test_history_confirmation_uses_factory_and_embed(self):
+        editor = service(HistoryEditService)
+        editor.add_ikb()
+        answer = await editor.prepare('8', '2024-01-31T12:00:00Z', '-', '1:9', 'тест')
+        self.assertEqual(answer.embed.color.value, BaseText.old_neal_color())
+        self.assertIsInstance(answer.view, HistoryEditConfirmView)
+        answer.view.stop()
+
     async def test_history_core_receives_admin_header(self):
         logic = object.__new__(HistoryEditLogic)
         logic.client = SimpleNamespace(advancement_create=AsyncMock(return_value=SimpleNamespace(id=1)))
@@ -48,6 +65,39 @@ class HistoryTests(unittest.IsolatedAsyncioTestCase):
 
 
 class RewardTests(unittest.IsolatedAsyncioTestCase):
+    async def test_admin_views_use_stable_controls_and_localized_embeds(self):
+        draft = QueryPromoCodeCreate(code='HELLO')
+        content, embed = PromoCodeAdminText.wizard(draft, 'summary')
+        self.assertIn('🎟️ Промокоды', content)
+        self.assertEqual(embed.color.value, BaseText.old_neal_color())
+
+        view = PromoRewardView(PromoCodeAdminService, 42, draft=draft, actor_id=7,
+                               mode='summary', entries=[], page=0, pages=1)
+        self.assertEqual([item.custom_id for item in view.children], [
+            'promo_admin:items', 'promo_admin:buffs', 'promo_admin:finish', 'promo_admin:cancel',
+        ])
+        self.assertEqual(view.children[-1].style, ButtonStyle.secondary)
+        self.assertEqual(str(view.children[-1].emoji), '❌')
+        view.stop()
+
+        view = AdminConfirmView(BuffAdminService, 42, action='revoke', data=5, actor_id=7)
+        self.assertEqual(view.children[0].custom_id, 'admin_confirm:confirm')
+        self.assertEqual(view.children[0].style, ButtonStyle.danger)
+        view.stop()
+
+        view = HistoryEditConfirmView(HistoryEditService, 42, user_id=8, body=object(), actor_id=7)
+        self.assertEqual(view.children[0].custom_id, 'history_edit:confirm')
+        self.assertEqual(view.children[0].style, ButtonStyle.success)
+        view.stop()
+
+        entry = SimpleNamespace(id=5, scope='personal', status='revoked', target_id=8, definition='speed')
+        listing = BuffAdminText.grants(SimpleNamespace(items=[entry], page=0, pages=1))
+        self.assertIn('Личный', listing.description)
+        self.assertIn('Отозван', listing.description)
+        self.assertNotIn('revoked', listing.description)
+        _, body = parse_history('8', '2024-01-31T12:00:00Z', '-', '1:9', 'тест')
+        self.assertEqual(HistoryEditText.confirmation(8, body).color.value, BaseText.old_neal_color())
+
     async def test_wizard_validates_and_checks_existing_code(self):
         editor = service(PromoCodeAdminService)
         editor.logic.exists = AsyncMock(return_value=False)

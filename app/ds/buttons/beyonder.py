@@ -7,16 +7,27 @@ from app.ds.view.beyonder import (
     BeyonderHistoryView,
     BeyonderKillView,
     BeyonderListView,
+    BeyonderMeditationView,
+    BeyonderMeditationConfirmView,
+    PromotionPathsView,
     BeyonderTimeView,
     BeyonderUpseqView,
 )
 
 
 class BeyonderIKB(BaseIKB):
+    def meditation(self, user_id, points=None):
+        if points is None:
+            return BeyonderMeditationView(self.service_cls, self.ds_id, user_id=user_id)
+        return BeyonderMeditationConfirmView(self.service_cls, self.ds_id, user_id=user_id, points=points)
+
+    def promotion_paths(self, **kwargs):
+        return PromotionPathsView(self.service_cls, self.ds_id, **kwargs)
+
     def card_link(self, user_id: int, list_context=None) -> BeyonderCardLinkView:
         return BeyonderCardLinkView(
             service_cls=self.service_cls, ds_id=self.ds_id, user_id=user_id,
-            list_context=list_context, label='🔮 Карточка потустороннего', row=0,
+            list_context=list_context, label='Карточка потустороннего', emoji='🔮', row=0,
         )
 
     def card_return(self, user_id: int, list_context=None) -> BeyonderCardLinkView:

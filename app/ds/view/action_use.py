@@ -1,9 +1,9 @@
 from uuid import uuid4
 
 from discord import ButtonStyle, Interaction, SelectOption
-from discord.ui import Button, InputText, Select
+from discord.ui import Select
 
-from app.ds.modal.base import BaseModal
+from app.ds.modal.action_use import ActionPointsModal
 from app.ds.view.base import BaseView
 from app.exception.base import CoreError
 
@@ -14,7 +14,7 @@ class ActionCatalogView(BaseView):
         self.actions = actions
         self.catalog_page = page
         if actions:
-            select = Select(placeholder='Выберите действие', row=0, options=[
+            select = Select(placeholder='✨ Выберите действие', custom_id='action:select', row=0, options=[
                 SelectOption(label=a.name[:100] or 'Действие', value=str(i),
                              description=('Доступно' if a.available else (a.reason or 'Недоступно'))[:100])
                 for i, a in enumerate(actions)
@@ -22,9 +22,7 @@ class ActionCatalogView(BaseView):
             select.callback = self.select_action
             self.add_item(select)
         self.add_button_page(self.change_page, page, pages, row=1)
-        items = Button(label='Предметы', emoji='🎒', row=2)
-        items.callback = self.items
-        self.add_item(items)
+        self.add_control('action:items', 'Предметы', self.items, emoji='📦', row=2)
 
     async def select_action(self, interaction: Interaction):
         await interaction.response.defer(invisible=True)
@@ -46,13 +44,11 @@ class ActionConfirmView(BaseView):
         self.action, self.catalog_page, self.actor_id = action, page, actor_id
         self.request_id = uuid4().hex
         self.closed = False
-        button = Button(label='Ввести очки' if action.min_points is not None else 'Подтвердить',
-                        style=ButtonStyle.primary, row=0)
-        button.callback = self.confirm
-        self.add_item(button)
-        back = Button(label='Назад', row=0)
-        back.callback = self.back
-        self.add_item(back)
+        if action.min_points is not None:
+            self.add_control('action:points', 'Ввести очки', self.confirm, emoji='✏️', style=ButtonStyle.primary)
+        else:
+            self.add_control('action:confirm', 'Подтвердить', self.confirm, emoji='✅', style=ButtonStyle.success)
+        self.add_control('action:back', 'Назад', self.back, emoji='↩️')
 
     def claim(self):
         if self.closed:
@@ -74,24 +70,3 @@ class ActionConfirmView(BaseView):
         self.claim()
         await interaction.response.defer(invisible=True)
         await self.answer(interaction, self.servise.action_catalog(self.catalog_page))
-
-
-class ActionPointsModal(BaseModal):
-    update_message = True
-
-    def __init__(self, view):
-        super().__init__(title='Количество очков', service_cls=view.service_cls, ds_id=view.ds_id)
-        self.view = view
-        self.value = InputText(label='Количество очков', max_length=10)
-        self.add_item(self.value)
-
-    async def submit(self, interaction, service):
-        raw = (self.value.value or '').strip()
-        if not raw.isascii() or not raw.isdecimal():
-            raise CoreError('Введите целое неотрицательное число.')
-        points = int(raw)
-        if points < self.view.action.min_points or points > 2**31 - 1:
-            raise CoreError(f'Введите число от {self.view.action.min_points} до {2**31 - 1}.')
-        self.view.claim()
-        await self.answer(interaction, await service.confirm_catalog_action(
-            self.view.action, self.view.catalog_page, self.view.actor_id, points, self.view.request_id))

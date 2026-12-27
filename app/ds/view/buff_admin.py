@@ -1,9 +1,9 @@
 from asyncio import Lock
 
-from discord import ButtonStyle, Interaction
-from discord.ui import Button
+from discord import Interaction
 
 from app.ds.view.base import BaseView
+from app.ds.text.buff_admin import BuffAdminText
 from app.validate.ds import Answer
 
 
@@ -15,10 +15,7 @@ class AdminConfirmView(BaseView):
 
     def add_items(self, action, data, actor_id):
         self.action, self.data, self.actor_id = action, data, actor_id
-        for label, style, callback in (('Подтвердить', ButtonStyle.success, self.confirm), ('Отмена', ButtonStyle.secondary, self.cancel)):
-            button = Button(label=label, style=style)
-            button.callback = callback
-            self.add_item(button)
+        self.add_confirmation('admin_confirm', self.confirm, self.cancel, danger=action == 'revoke')
 
     async def confirm(self, interaction: Interaction):
         await interaction.response.defer(invisible=True)
@@ -34,4 +31,4 @@ class AdminConfirmView(BaseView):
                 await interaction.response.defer()
                 return
             self.stop()
-            await self.answer(interaction, Answer(content='Отменено.'))
+            await self.answer(interaction, Answer(content=BuffAdminText.cancelled))

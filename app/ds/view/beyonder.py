@@ -26,10 +26,8 @@ class BeyonderView(BaseView):
         super().__init__(service_cls, ds_id, **kwargs)
         self.timeout = 900
 
-    def add_button(self, label, custom_id, callback, *, row=0, style=ButtonStyle.secondary):
-        button = Button(label=label, custom_id=f'beyonder:{custom_id}', row=row, style=style)
-        button.callback = callback
-        self.add_item(button)
+    def add_button(self, label, custom_id, callback, *, emoji, row=0, style=ButtonStyle.secondary):
+        self.add_control(f'beyonder:{custom_id}', label, callback, emoji=emoji, row=row, style=style)
 
     def add_select(self, placeholder, custom_id, options, callback):
         select = Select(
@@ -62,10 +60,10 @@ class BeyonderView(BaseView):
 
 
 class BeyonderCardLinkView(BeyonderView):
-    def add_items(self, user_id: int, list_context=None, label='↩️ К карточке потустороннего', row=2):
+    def add_items(self, user_id: int, list_context=None, label='К карточке потустороннего', emoji='↩️', row=2):
         self.user_id = user_id
         self.list_context = list_context
-        self.add_button(label, 'open_card', self.open_card, row=row)
+        self.add_button(label, 'open_card', self.open_card, emoji=emoji, row=row)
 
     async def open_card(self, interaction: Interaction):
         await self.update(interaction, lambda: self.servise.info(self.user_id, self.list_context))
@@ -78,23 +76,23 @@ class BeyonderCardView(BeyonderView):
         beyonder = data.beyonder
         can_advance = beyonder is not None and beyonder.seq is not None and beyonder.seq >= 0
         if own_card and beyonder is None:
-            self.add_button('🧪 Выпить зелье', 'drink_form', self.open_drink_form)
+            self.add_button('Выпить зелье', 'drink_form', self.open_drink_form, emoji='🧪')
         elif own_card and can_advance:
-            self.add_button('🚀 Продвинуться', 'prepare_upseq', self.prepare_upseq)
+            self.add_button('Продвинуться', 'prepare_upseq', self.prepare_upseq, emoji='🚀')
 
-        self.add_button('⏱ Дата продвижения', 'time', self.open_time, row=1)
-        self.add_button('📜 История продвижения', 'history', self.open_history, row=1)
+        self.add_button('Дата продвижения', 'time', self.open_time, emoji='⏱', row=1)
+        self.add_button('История продвижения', 'history', self.open_history, emoji='📜', row=1)
 
         if own_card and beyonder is not None:
             if can_advance and data.points and data.points.study_method_action < 1:
-                self.add_button('📖 Изучить метод действия', 'study_form', self.open_study_form, row=2)
-            self.add_button('☠️ Потерять контроль', 'prepare_kill', self.prepare_kill, row=2, style=ButtonStyle.danger)
+                self.add_button('Изучить метод действия', 'study_form', self.open_study_form, emoji='📖', row=2)
+            self.add_button('Потерять контроль', 'prepare_kill', self.prepare_kill, emoji='☠️', row=2, style=ButtonStyle.danger)
 
         if own_card and data.madness:
-            self.add_button('🧘 Медитировать', 'meditate', self.meditate, row=3)
-        self.add_button('🪪 Главная карточка', 'main_info', self.open_main_info, row=3)
+            self.add_button('Медитировать', 'meditate', self.meditate, emoji='🧘', row=3)
+        self.add_button('Главная карточка', 'main_info', self.open_main_info, emoji='🪪', row=3)
         if list_context:
-            self.add_button('↩️ Назад', 'return_to_list', self.return_to_list, row=3)
+            self.add_button('Назад', 'return_to_list', self.return_to_list, emoji='↩️', row=3)
 
     async def prepare_upseq(self, interaction: Interaction):
         await self.update(interaction, lambda: self.servise.prepare_upseq(self.user_id, None, False))
@@ -137,8 +135,8 @@ class BeyonderCardView(BeyonderView):
 class BeyonderMeditationView(BeyonderCardLinkView):
     def add_items(self, user_id: int):
         self.user_id = user_id
-        self.add_button('✏️ Ввести количество', 'meditation_form', self.form)
-        self.add_button('⏫ Снять максимум', 'meditation_max', self.maximum)
+        self.add_button('Ввести количество', 'meditation_form', self.form, emoji='✏️')
+        self.add_button('Снять максимум', 'meditation_max', self.maximum, emoji='⏫')
         super().add_items(user_id, row=1)
 
     async def form(self, interaction: Interaction):
@@ -154,7 +152,7 @@ class BeyonderMeditationView(BeyonderCardLinkView):
 class BeyonderMeditationConfirmView(BeyonderCardLinkView):
     def add_items(self, user_id: int, points: int):
         self.user_id, self.points = user_id, points
-        self.add_button('✅ Подтвердить', 'meditation_confirm', self.confirm, style=ButtonStyle.success)
+        self.add_button('Подтвердить', 'meditation_confirm', self.confirm, emoji='✅', style=ButtonStyle.success)
         super().add_items(user_id, row=1)
 
     async def confirm(self, interaction: Interaction):
@@ -166,7 +164,7 @@ class BeyonderHistoryView(BeyonderCardLinkView):
         self.show_restore = show_restore
         self.add_button_page(self.to_page, page, max_page)
         if show_restore:
-            self.add_button('📥 Импортировать историю', 'restore_history', self.restore_history, row=2)
+            self.add_button('Импортировать историю', 'restore_history', self.restore_history, emoji='📥', row=2)
         super().add_items(user_id, list_context)
 
     async def to_page(self, interaction: Interaction):
@@ -187,15 +185,18 @@ class BeyonderUpseqView(BeyonderView):
         self.admin = admin
         self.selected = choices[0]
         for index, name in enumerate(neighbors[:15]):
-            button = Button(label=name[:80], row=index // 4, style=ButtonStyle.primary if name == self.selected else ButtonStyle.secondary)
+            button = Button(
+                label=name[:80], row=index // 4, custom_id=f'beyonder:neighbor:{index}',
+                style=ButtonStyle.primary if name == self.selected else ButtonStyle.secondary,
+            )
             button.callback = partial(self.choose_neighbor, name)
             self.add_item(button)
         if self.selected not in neighbors:
-            self.add_button(f'✅ {self.selected}'[:80], 'selected_path', self.noop, row=3)
-        self.add_button('🌐 Все пути', 'all_paths', self.all_paths, row=4)
-        self.add_button('🔍 Поиск', 'other_path', self.other_path, row=4)
-        self.add_button('✅ Продвинуться', 'confirm_upseq', self.confirm, row=4, style=ButtonStyle.success)
-        self.add_button('❌ Отмена', 'cancel_upseq', self.cancel, row=4)
+            self.add_button(self.selected[:80], 'selected_path', self.noop, emoji='✅', row=3)
+        self.add_button('Все пути', 'all_paths', self.all_paths, emoji='🌐', row=4)
+        self.add_button('Поиск', 'other_path', self.other_path, emoji='🔍', row=4)
+        self.add_button('Подтвердить', 'confirm_upseq', self.confirm, emoji='✅', row=4, style=ButtonStyle.success)
+        self.add_button('Отмена', 'cancel_upseq', self.cancel, emoji='❌', row=4)
 
     async def noop(self, interaction: Interaction):
         await interaction.response.defer()
@@ -225,8 +226,8 @@ class BeyonderKillView(BeyonderView):
     def add_items(self, user_id: int, admin: bool):
         self.user_id = user_id
         self.admin = admin
-        self.add_button('✅ Да', 'confirm_kill', self.confirm, style=ButtonStyle.danger)
-        self.add_button('❌ Нет', 'cancel_kill', self.cancel)
+        self.add_button('Подтвердить', 'confirm_kill', self.confirm, emoji='✅', style=ButtonStyle.danger)
+        self.add_button('Отмена', 'cancel_kill', self.cancel, emoji='❌')
 
     async def confirm(self, interaction: Interaction):
         await self.update(interaction, lambda: self.servise.confirm_kill(self.user_id, self.admin))
@@ -238,8 +239,8 @@ class BeyonderKillView(BeyonderView):
 class BeyonderTimeView(BeyonderCardLinkView):
     def add_items(self, user_id: int, list_context, can_advance: bool):
         if can_advance:
-            self.add_button('🚀 Продвинуться', 'prepare_upseq', self.prepare_upseq)
-        super().add_items(user_id, list_context, label='↩️ Назад', row=1)
+            self.add_button('Продвинуться', 'prepare_upseq', self.prepare_upseq, emoji='🚀')
+        super().add_items(user_id, list_context, label='Назад', row=1)
 
     async def prepare_upseq(self, interaction: Interaction):
         await self.update(interaction, lambda: self.servise.prepare_upseq(self.user_id, None, False))
@@ -255,9 +256,9 @@ class BeyonderListView(BeyonderView):
             self.add_select('👤 Открыть карточку потустороннего', 'list_card', options, self.open_card)
         self.add_button_page(self.to_page, page, max_page)
         if source_user_id is not None:
-            self.add_button('↩️ К карточке потустороннего', 'source_card', self.return_to_card, row=2)
+            self.add_button('К карточке потустороннего', 'source_card', self.return_to_card, emoji='↩️', row=2)
         if wiki_context is not None:
-            self.add_button('↩️ Назад', 'wiki_path', self.return_to_wiki, row=2)
+            self.add_button('Назад', 'wiki_path', self.return_to_wiki, emoji='↩️', row=2)
 
     async def open_card(self, interaction: Interaction):
         user_id = int(interaction.data['values'][0])
@@ -292,9 +293,8 @@ class PromotionPathsView(BeyonderView):
         if groups and group not in groups:
             self.group = group = groups[0]
         visible = [p for p in paths if not group or p.group == group]
-        shown = visible[page*20:(page+1)*20] if query else visible
-        options = [SelectOption(label=p.name[:100], value=p.name) for p in shown]
-        if options:
+        shown = visible[page * 20:(page + 1) * 20]
+        if shown:
             select = WikiView.create_path_select(self, shown)
             select.row = 0
             select.callback = self.select_path
@@ -304,11 +304,9 @@ class PromotionPathsView(BeyonderView):
             selector.row = 1
             selector.callback = self.select_group
             self.add_item(selector)
-        if query and page:
-            self.add_button('⬅️', 'prev', self.previous, row=2)
-        if query and (page+1)*20 < len(visible):
-            self.add_button('➡️', 'next', self.next, row=2)
-        self.add_button('↩️ Назад', 'back', self.back, row=3)
+        self.add_button_page(self.change_page, page, (len(visible) + 19) // 20, row=2)
+        self.add_button('Поиск', 'search', self.search, emoji='🔍', row=3)
+        self.add_button('Назад', 'back', self.back, emoji='↩️', row=3)
 
     async def select_path(self, interaction: Interaction):
         path_id = int(interaction.data['values'][0])
@@ -319,11 +317,11 @@ class PromotionPathsView(BeyonderView):
         group = interaction.data['values'][0]
         await self.update(interaction, lambda: self.servise.promotion_paths(self.user_id, self.admin, group=group, selected=self.selected, seq=self.seq))
 
-    async def previous(self, interaction: Interaction):
-        await self.update(interaction, lambda: self.servise.promotion_paths(self.user_id, self.admin, self.query, self.page-1, self.group, self.selected, self.seq))
-
-    async def next(self, interaction: Interaction):
-        await self.update(interaction, lambda: self.servise.promotion_paths(self.user_id, self.admin, self.query, self.page+1, self.group, self.selected, self.seq))
+    async def change_page(self, interaction: Interaction):
+        page = self.parse_page(interaction.custom_id)
+        await self.update(interaction, lambda: self.servise.promotion_paths(
+            self.user_id, self.admin, self.query, page, self.group, self.selected, self.seq,
+        ))
 
     async def search(self, interaction: Interaction):
         from app.ds.modal.beyonder import OtherPathModal

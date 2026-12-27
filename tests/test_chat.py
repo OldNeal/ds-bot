@@ -43,3 +43,23 @@ class ChatTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(await public_answer_ttl(None))
             fake.chat.get.return_value['auto_delete_messages'] = False
             self.assertIsNone(await public_answer_ttl(123))
+
+    async def test_presentation_and_confirmations(self):
+        from discord import ButtonStyle
+        from app.ds.text.chat import ChatText
+        service = ChatService.__new__(ChatService)
+        service.ds_id = 4
+        service.guild = NS(id=10, owner_id=4, name='test', get_member=lambda _: NS(guild_permissions=NS(administrator=True)))
+        service.IKB = ChatIKB(ChatService, ds_id=4)
+        service.logic = NS(settings=AsyncMock(return_value={'redact_setting': 'admin', 'auto_delete_messages': False, 'message_ttl_minutes': 60}))
+        answer = await service.menu()
+        self.assertEqual(answer.content, '**💬 Сервер**\nВыберите действие.')
+        self.assertEqual(answer.embed.title, '💬 test')
+        self.assertIn('`10`', answer.embed.description)
+        button = answer.view.children[0]
+        self.assertEqual((button.label, str(button.emoji), button.custom_id), ('Настройки сервера', '⚙️', 'chat:settings'))
+        answer = await service.show_settings(confirm=True)
+        self.assertEqual(answer.embed.color.value, ChatText.old_neal_color())
+        self.assertEqual(answer.view.children[0].label, 'Подтвердить')
+        self.assertEqual(answer.view.children[0].style, ButtonStyle.danger)
+        self.assertEqual(answer.view.children[1].label, 'Отмена')

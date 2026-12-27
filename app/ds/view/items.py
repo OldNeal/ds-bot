@@ -1,21 +1,19 @@
 from functools import partial
 
 from discord import ButtonStyle, Interaction, SelectOption
-from discord.ui import Button, InputText, Select, UserSelect
+from discord.ui import Button, Select, UserSelect
 
-from app.ds.modal.base import BaseModal
-from app.ds.modal.items import ItemTransferModal
+from app.ds.modal.items import ItemActionModal, ItemSearchModal, ItemTransferModal
 from app.ds.text.items import ACTIONS
 from app.ds.view.base import BaseView
 from app.exception.base import CoreError
 from app.service.items import ItemService
 from app.validate.item_action import action_token, item_actions
-from app.validate.item_quantity import MAX_ITEM_VALUE, parse_number
 
 ITEM_BUTTON_EMOJI = {
     'back': '↩️', 'back_to_profile': '👤', 'search': '🔍', 'reset': '🔄',
     'transfer': '🎁', 'use': '✨', 'give': '➕', 'take': '➖',
-    'open_form': '✏️', 'confirm': '✅', 'cancel': '❌',
+    'open_form': '✏️', 'confirm': '✅', 'cancel': '❌', 'limits': '⚡',
 }
 
 
@@ -94,20 +92,6 @@ class ItemListView(ItemView):
         ))
 
 
-class ItemSearchModal(BaseModal):
-    update_message = True
-
-    def __init__(self, view):
-        super().__init__(title='Поиск предметов', service_cls=view.service_cls, ds_id=view.ds_id)
-        self.view = view
-        self.query = InputText(label='Название, тег или ID', max_length=100)
-        self.add_item(self.query)
-
-    async def submit(self, interaction: Interaction, service):
-        options = self.view.options() | {'query': self.query.value.strip()}
-        await self.answer(interaction, await service.show_list(self.view.source, **options))
-
-
 class ItemCardView(ItemView):
     def add_items(self, source, item, page, query, admin, profile):
         self.source = source
@@ -118,7 +102,7 @@ class ItemCardView(ItemView):
         self.profile = profile
         self.add_button('Назад', 'back', self.back)
         if item.tag == 'activity_point':
-            self.add_button('⚡ Лимиты активности', 'limits', self.limits, row=0)
+            self.add_button('Лимиты активности', 'limits', self.limits, row=0)
         if source == 'inventory' and item.quantity:
             if (item.parameters.transferable and item.parameters.player_transfer_allowed):
                 self.add_button(ACTIONS['transfer'], 'transfer', self.transfer)
@@ -195,38 +179,13 @@ class ItemActionView(ItemView):
         await self.answer(interaction, self.servise.show_list(self.source))
 
 
-class ItemActionModal(BaseModal):
-    update_message = True
-
-    def __init__(self, view):
-        super().__init__(title=ACTIONS[view.action], service_cls=view.service_cls, ds_id=view.ds_id)
-        self.view = view
-        self.quantity = InputText(label='Количество', max_length=10, value=str(view.quantity or 1))
-        self.discord_id = InputText(label='ID Discord', max_length=20, required=False)
-        self.oldneal_id = InputText(label='ID OldNeal', max_length=10, required=False)
-        for field in (self.quantity, self.discord_id, self.oldneal_id):
-            self.add_item(field)
-
-    async def submit(self, interaction: Interaction, service):
-        view = self.view
-        quantity = parse_number(self.quantity.value, MAX_ITEM_VALUE)
-        recipient = view.recipient or await service.recipient_id(
-            discord_id=self.discord_id.value, oldneal_id=self.oldneal_id.value,
-        )
-        if recipient is None:
-            recipient = service.actor_id()
-        await self.answer(interaction, await service.start_action(
-            view.action, view.item_id, view.source, quantity=quantity, recipient=recipient,
-        ))
-
-
 class ItemConfirmView(ItemView):
     def add_items(self, actor_id, request, preview):
         self.actor_id = actor_id
         self.request = request
         self.preview = preview
         self.closed = False
-        self.add_button('Подтвердить', 'confirm', self.confirm, style=ButtonStyle.primary)
+        self.add_button('Подтвердить', 'confirm', self.confirm, style=ButtonStyle.success)
         self.add_button('Отмена', 'cancel', self.cancel)
 
     async def show_inventory_result(self, interaction: Interaction, notice):

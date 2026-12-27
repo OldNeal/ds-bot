@@ -30,6 +30,11 @@ class BeyonderLogic(BaseLogic):
         self.actor_id()
         return await self.client.beyonder_meditate(points=points)
 
+    async def promotion_paths(self, query):
+        if query:
+            return await self.client.search_path(query, page=0, per_page=100)
+        return await self.client.get_paths()
+
     async def path(self, name: str):
         return await self.client.get_path(name=name)
 

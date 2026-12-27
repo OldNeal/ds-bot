@@ -32,6 +32,59 @@ class DiscordParityTests(unittest.IsolatedAsyncioTestCase):
     def tearDown(self):
         QuestionView.active.clear()
 
+    async def test_menus_use_discord_icons_and_stable_actions(self):
+        from app.service.help import HelpService
+        from app.service.news_paper import NewsPaperService
+        from app.service.organ import OrganService
+
+        services = [MenuService, OrganService, NewsPaperService, QuestionService, LLMChatService, HelpService]
+        for cls in services:
+            service = cls(self.user, user_id=7)
+            method = service.main if cls is HelpService else service.menu
+            with self.subTest(section=cls.__name__):
+                def render():
+                    return method()
+
+                first, second = render(), render()
+                if asyncio.iscoroutine(first):
+                    first, second = await first, await second
+                self.assertRegex(first.content, r'^\*\*.+\*\*\n')
+                self.assertEqual(first.view.to_components(), second.view.to_components())
+                self.assertLessEqual(len(first.view.to_components()), 5)
+                ids = set()
+                for button in first.view.children:
+                    self.assertIsNotNone(button.emoji)
+                    self.assertNotIn(str(button.emoji), button.label)
+                    if button.url:
+                        continue
+                    self.assertTrue(button.custom_id)
+                    self.assertNotIn(button.custom_id, ids)
+                    ids.add(button.custom_id)
+
+    async def test_newspaper_button_opens_search_form(self):
+        from app.service.news_paper import NewsPaperService
+        service = NewsPaperService(self.user, user_id=7)
+        view = (await service.menu()).view
+        view.servise = service
+        button = next(item for item in view.children if item.custom_id == 'news_paper:search_form')
+        interaction = N(response=N(send_modal=AsyncMock()))
+        await button.callback(interaction)
+        modal = interaction.response.send_modal.await_args.args[0]
+        self.assertEqual(modal.title, 'Поиск газеты')
+        self.assertEqual(modal.ds_id, self.user.id)
+
+    async def test_cards_share_color_and_escape_custom_text(self):
+        from app.ds.text.base import BaseText
+        self.service.logic.limits = AsyncMock(return_value=N(used=2, remaining=3, limit=5))
+        self.question.body = '**скрыто**'
+        quiz = await self.service.start()
+        self.assertIn(r'\*\*скрыто\*\*', quiz.embed.description)
+        ai = LLMChatService(self.user, user_id=7).page(['Ответ'], 0, False)
+        for answer in (quiz, ai, await self.service.limits()):
+            self.assertEqual(answer.embed.color.value, BaseText.old_neal_color())
+            self.assertTrue(answer.ephemeral)
+            self.assertLessEqual(len(answer.embed.description), 4096)
+
     async def test_registered_slash_parameters(self):
         from app.ds.context import DiscordBot
         bot = DiscordBot(command_prefix='!')
@@ -84,7 +137,7 @@ class DiscordParityTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_no_authoring_or_moderation(self):
         labels = [item.label for item in self.service.menu().view.children]
-        self.assertIn('📝 Мои вопросы', labels)
+        self.assertIn('Мои вопросы', labels)
         self.assertFalse(any('создать' in x.lower() or 'модерац' in x.lower() for x in labels))
 
     async def test_scoped_settings_modal_and_stale_permissions(self):
@@ -122,7 +175,7 @@ class DiscordParityTests(unittest.IsolatedAsyncioTestCase):
         answer = service.page(['Первая', 'Вторая'], 1, True)
         self.assertEqual(answer.embed.description, 'Вторая')
         self.assertTrue(answer.view.help_only)
-        self.assertEqual(len(answer.view.to_components()), 2)
+        self.assertEqual(len(answer.view.to_components()), 3)
 
     def test_duration(self):
         self.assertIn('183607 секунд', duration_info('2d3h7s'))

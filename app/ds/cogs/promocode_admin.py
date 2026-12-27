@@ -12,7 +12,7 @@ class PromoCodeAdminCog(BaseCog):
     @commands.slash_command(name='promo_list', description='Список промокодов')
     async def promo_list(self, ctx, page=Option(int, description='Страница', default=1, min_value=1)):
         answer = await ctx.service.listing(page - 1)
-        await ctx.respond(content=answer.content, ephemeral=True)
+        await ctx.respond(content=answer.content, embed=answer.embed, view=answer.view, ephemeral=True)
 
     @commands.slash_command(name='promo_create', description='Создать промокод')
     async def promo_create(self, ctx):

@@ -1,6 +1,6 @@
 from copy import copy
 
-from discord import Embed, HTTPException, InteractionContextType, IntegrationType, SlashCommand
+from discord import HTTPException, InteractionContextType, IntegrationType, SlashCommand
 from discord.errors import CheckFailure
 
 from app.core.schemas import SettingGroupMetadata, SettingParametrMetadata, SettingTypeMetadata
@@ -18,7 +18,7 @@ class HelpService(BotService):
     IKB: HelpIKB
 
     def main(self):
-        return Answer(content='📚 Меню справки', view=self.IKB.help(), ephemeral=True)
+        return Answer(content=self.text.main(), view=self.IKB.help(), ephemeral=True)
 
     def back_to_menu(self):
         from app.service.menu import MenuService
@@ -33,7 +33,7 @@ class HelpService(BotService):
 
     def section_page(self, screen, title, pages, page, **kwargs):
         return Answer(
-            embed=Embed(title=title, description=pages[page], colour=self.text.old_neal_color()),
+            embed=self.text.panel(title, pages[page]),
             view=self.IKB.help(screen, title=title, pages=pages, page=page, **kwargs),
             ephemeral=True,
         )

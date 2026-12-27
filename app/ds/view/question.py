@@ -2,8 +2,9 @@ import asyncio
 from functools import partial
 from time import monotonic
 
-from discord import HTTPException
-from discord.ui import Button
+from discord import ButtonStyle, HTTPException
+
+from app.ds.text.question import QuestionText
 
 from app.ds.view.base import BaseView
 from app.exception.base import BotError
@@ -20,31 +21,31 @@ class QuestionView(BaseView):
             self.quiz_buttons()
             return
         if screen in ('menu', 'result'):
-            self.button('🎲 Ответить на случайный вопрос', 'start', 0)
+            label = 'Следующий вопрос' if screen == 'result' else 'Случайный вопрос'
+            self.button(label, 'start', 0, emoji='🎲', style=ButtonStyle.primary)
         if screen == 'menu':
-            self.button('📊 Моя статистика', 'statistics', 1)
-            self.button('⚡ Лимиты ответов', 'limits', 1)
-            self.button('📝 Мои вопросы', 'mine', 2, 0)
-            self.button('↩️ В главное меню', 'home', 3)
+            self.button('Моя статистика', 'statistics', 1, emoji='📊')
+            self.button('Лимиты ответов', 'limits', 1, emoji='⚡')
+            self.button('Мои вопросы', 'mine', 2, 0, emoji='📝')
+            self.button('В главное меню', 'home', 3, emoji='↩️')
         elif screen == 'detail':
-            self.button('↩️ Мои вопросы', 'mine', 1, page)
+            self.button('К моим вопросам', 'mine', 1, page, emoji='↩️')
         else:
             if screen == 'mine':
                 for i, item in enumerate(questions, 1):
-                    self.button(str(i), 'detail', 0, item, page)
+                    self.button(str(i), 'detail', 0, item, page, key=item.question_id)
                 self.add_button_page(self.navigate, page, pages, row=1)
-            self.button('↩️ К викторине', 'menu', 2)
+            self.button('К викторине', 'menu', 2, emoji='↩️')
 
-    def button(self, label, action, row, *args):
-        button = Button(label=label, row=row, custom_id=f'quiz:{action}:{len(self.children)}')
-        button.callback = partial(self.open, action, args)
-        self.add_item(button)
+    def button(self, label, action, row, *args, emoji=None, key=None, style=ButtonStyle.secondary):
+        custom_id = f'quiz:{action}' if key is None else f'quiz:{action}:{key}'
+        self.add_control(custom_id, label, partial(self.open, action, args), emoji=emoji, row=row, style=style)
 
     def quiz_buttons(self):
         self.clear_items()
         for i, answer in enumerate(self.answers):
-            self.button(str(i + 1), 'answer', i // 5, answer.answer_id)
-        self.button('↩️ Отказаться отвечать', 'leave', 4)
+            self.button(str(i + 1), 'answer', i // 5, answer.answer_id, key=answer.answer_id)
+        self.button('Отказаться от ответа', 'leave', 4, emoji='🚪')
 
     async def navigate(self, interaction):
         await self.answer(interaction, self.servise.mine(self.parse_page(interaction.custom_id)))
@@ -56,7 +57,7 @@ class QuestionView(BaseView):
             return await self.answer(interaction, MenuService(interaction.user, interaction.guild).menu())
         if action == 'start':
             if self.ds_id in self.active:
-                return await interaction.followup.send('Сначала завершите текущий вопрос.', ephemeral=True)
+                return await interaction.followup.send(QuestionText.already_active, ephemeral=True)
             self.active[self.ds_id] = self
             try:
                 result = await self.servise.start()
@@ -72,9 +73,9 @@ class QuestionView(BaseView):
         if action in ('leave', 'resume', 'answer'):
             async with self.lock:
                 if self.active.get(self.ds_id) is not self or monotonic() >= self.deadline:
-                    return await interaction.followup.send('Вопрос уже закрыт.', ephemeral=True)
+                    return await interaction.followup.send(QuestionText.closed, ephemeral=True)
                 if action == 'answer':
-                    reason = None if args else 'Отказ засчитан как неправильный ответ.'
+                    reason = None if args else QuestionText.declined
                     result = await self.servise.finish(self.question.question_id, *args, reason=reason)
                     self.timer.cancel()
                     self.active.pop(self.ds_id, None)
@@ -82,12 +83,12 @@ class QuestionView(BaseView):
                     return await self.answer(interaction, result)
                 if action == 'leave':
                     self.clear_items()
-                    self.button('Отказаться', 'answer', 0)
-                    self.button('Продолжить', 'resume', 0)
+                    self.add_confirmation('quiz:leave', partial(self.open, 'answer', ()),
+                                          partial(self.open, 'resume', ()), danger=True)
                 else:
                     self.quiz_buttons()
                 return await interaction.edit_original_response(
-                    content='Отказ засчитывается как неправильный ответ.' if action == 'leave' else None,
+                    content=QuestionText.leave_prompt if action == 'leave' else None,
                     view=self)
         await self.answer(interaction, getattr(self.servise, action)(*args))
 
@@ -97,7 +98,7 @@ class QuestionView(BaseView):
             if self.active.get(self.ds_id) is not self:
                 return
             try:
-                result = await service.finish(self.question.question_id, reason='⏳ Время вышло')
+                result = await service.finish(self.question.question_id, reason=QuestionText.timeout)
                 await self.answer(interaction, result)
             except BotError as error:
                 await interaction.edit_original_response(content=error.to_msg, embed=None, view=None)

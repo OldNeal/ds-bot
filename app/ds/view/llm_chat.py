@@ -1,6 +1,6 @@
 from functools import partial
 
-from discord.ui import Button
+from discord import ButtonStyle
 
 from app.ds.modal.llm_chat import AskModal
 from app.ds.view.base import BaseView
@@ -10,13 +10,16 @@ class LLMChatView(BaseView):
     def add_items(self, help_only, pages, page):
         self.help_only = help_only
         self.pages = pages
-        for action, label in [('ask', '🤖 Спросить ИИ'), ('limit', '📊 Лимит ответов'),
-                              ('stop', 'Завершить диалог'), ('back', '↩️ Назад')]:
-            button = Button(label=label, row=0, custom_id=f'ai:{action}')
-            button.callback = partial(self.open, action)
-            self.add_item(button)
+        actions = (
+            ('ask', 'Задать вопрос', '🤖', 0, ButtonStyle.primary),
+            ('limit', 'Лимит ответов', '📊', 0, ButtonStyle.secondary),
+            ('stop', 'Завершить диалог', '⏹️', 1, ButtonStyle.secondary),
+            ('back', 'К справке' if help_only else 'В главное меню', '↩️', 1, ButtonStyle.secondary),
+        )
+        for action, label, emoji, row, style in actions:
+            self.add_control(f'ai:{action}', label, partial(self.open, action), emoji=emoji, row=row, style=style)
         if pages:
-            self.add_button_page(self.navigate, page, len(pages))
+            self.add_button_page(self.navigate, page, len(pages), row=2)
 
     async def navigate(self, interaction):
         await self.answer(interaction, self.servise.page(

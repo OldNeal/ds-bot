@@ -4,6 +4,10 @@ from app.ds.text.base import BaseText
 
 
 class HelpText(BaseText):
+    @classmethod
+    def main(cls):
+        return cls.menu_title('❔ Справка', 'Выберите раздел или задайте вопрос о командах.')
+
     @staticmethod
     def pages(sections, limit=3800):
         pages = []
