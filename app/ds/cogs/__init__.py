@@ -1,4 +1,12 @@
 from .achievement import AchievementCog
+from .buff_admin import BuffAdminCog
+from .chat import ChatCog
+from .history_edit import HistoryEditCog
+from .llm_chat import LLMChatCog
+from .news_paper import NewsPaperCog
+from .organ import OrganCog
+from .promocode_admin import PromoCodeAdminCog
+from .question import QuestionCog
 from .buff import BuffCog
 from .account_link import AccountLinkCog
 from .activity import ActivityCog
@@ -17,6 +25,7 @@ from .voice_activity import VoiceActivityCog
 from .wiki import WikiCog
 
 cogs = [
+    BuffAdminCog, ChatCog, HistoryEditCog, LLMChatCog, PromoCodeAdminCog, QuestionCog, NewsPaperCog, OrganCog,
     AchievementCog, BuffCog, MainCog, WikiCog, InfoCog, AccountLinkCog, BeyonderCog, ItemCog, UserCog,
     MenuCog, HelpCog, ShopCog, StatsCog, ActivityCog, VoiceActivityCog, PromoCodeCog, PingCog,
 ]

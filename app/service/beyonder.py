@@ -159,12 +159,17 @@ class BeyonderService(BotService):
     async def drink_from_card(self, user_id, path_name) -> Answer:
         return await self.drink(user_id, path_name, False)
 
-    async def drink(self, user_id, path_name, admin) -> Answer:
-        data = await self.logic.drink(user_id, path_name.strip(), self.admin(admin))
+    async def drink(self, user_id, path_name, admin, seq=None) -> Answer:
+        admin = self.admin(admin)
+        if seq is not None and not admin:
+            raise PermissionError()
+        data = await self.logic.drink(user_id, path_name.strip(), admin, **({'seq': seq} if seq is not None else {}))
         return self.progression_result(data, '🧪 Зелье выпито')
 
-    async def prepare_upseq(self, user_id, path_name, admin) -> Answer:
+    async def prepare_upseq(self, user_id, path_name, admin, seq=None) -> Answer:
         admin = self.admin(admin)
+        if seq is not None and not admin:
+            raise PermissionError()
         if user_id != self.logic.actor_id() and not admin:
             raise PermissionError()
         info = await self.logic.time_info(user_id, to_raise=not admin)
@@ -174,18 +179,20 @@ class BeyonderService(BotService):
         path = await self.logic.path(current_path.strip())
         current = await self.logic.path(info.beyonder.path_name)
         ga = await self.logic.ga(current.ga.ga_id)
-        preview = await self.logic.promotion_preview(user_id, path.name, admin=admin)
-        view = self.IKB.upseq(user_id, path, ga, admin)
+        preview = await self.logic.promotion_preview(user_id, path.name, admin=admin, **({'seq': seq} if seq is not None else {}))
+        view = self.IKB.upseq(user_id, path, ga, admin, **({'seq': seq} if seq is not None else {}))
         return Answer(
             embed=self.text.upseq_confirmation(info, path.name, preview),
             view=view, ephemeral=True,
         )
 
-    async def confirm_upseq(self, user_id, path_name, admin) -> Answer:
+    async def confirm_upseq(self, user_id, path_name, admin, seq=None) -> Answer:
         admin = self.admin(admin)
+        if seq is not None and not admin:
+            raise PermissionError()
         if user_id != self.logic.actor_id() and not admin:
             raise PermissionError()
-        data = await self.logic.upseq(user_id, path_name, admin)
+        data = await self.logic.upseq(user_id, path_name, admin, **({'seq': seq} if seq is not None else {}))
         return self.progression_result(data, '🚀 Продвижение завершено')
 
     async def cancel_upseq(self, user_id) -> Answer:
@@ -193,8 +200,11 @@ class BeyonderService(BotService):
         answer.content = '❌ Продвижение отменено.'
         return answer
 
-    async def downseq(self, user_id, path_name, admin) -> Answer:
-        data = await self.logic.downseq(user_id, path_name.strip() if path_name else None, self.admin(admin))
+    async def downseq(self, user_id, path_name, admin, seq=None) -> Answer:
+        admin = self.admin(admin)
+        if seq is not None and not admin:
+            raise PermissionError()
+        data = await self.logic.downseq(user_id, path_name.strip() if path_name else None, admin, **({'seq': seq} if seq is not None else {}))
         return self.progression_result(data, '⬇️ Последовательность понижена')
 
     async def prepare_kill(self, user_id, admin) -> Answer:
@@ -271,7 +281,7 @@ class BeyonderService(BotService):
         service = await WikiService.from_discord(self.user, self.guild)
         return await getattr(service, method)(path_id=path_id, **kwargs)
 
-    async def promotion_paths(self, user_id, admin, query=None, page=0, group=None, selected=None):
+    async def promotion_paths(self, user_id, admin, query=None, page=0, group=None, selected=None, seq=None):
         from discord import Embed
         from app.ds.view.beyonder import PromotionPathsView
         from app.validate.ds import Answer
@@ -285,4 +295,4 @@ class BeyonderService(BotService):
         description = f'Найдено: {len(paths)}' + (f' · стр. {page+1}' if query else '')
         return Answer(embed=Embed(title='⚗️ Выберите путь', description=description),
             view=PromotionPathsView(service_cls=type(self), ds_id=self.ds_id, user_id=user_id,
-                                    admin=admin, paths=paths, query=query, page=page, group=group, selected=selected), ephemeral=True)
+                                    admin=admin, paths=paths, query=query, page=page, group=group, selected=selected, seq=seq), ephemeral=True)

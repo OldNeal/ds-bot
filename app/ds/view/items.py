@@ -117,6 +117,8 @@ class ItemCardView(ItemView):
         self.query = query
         self.profile = profile
         self.add_button('Назад', 'back', self.back)
+        if item.tag == 'activity_point':
+            self.add_button('⚡ Лимиты активности', 'limits', self.limits, row=0)
         if source == 'inventory' and item.quantity:
             if (item.parameters.transferable and item.parameters.player_transfer_allowed):
                 self.add_button(ACTIONS['transfer'], 'transfer', self.transfer)
@@ -133,6 +135,12 @@ class ItemCardView(ItemView):
         if admin:
             self.add_action('give')
             self.add_action('take')
+
+    async def limits(self, interaction):
+        from app.service.activity import ActivityService
+        await interaction.response.defer(ephemeral=True, invisible=False)
+        service = ActivityService(interaction.user, interaction.guild, user_id=self.servise.logic.user_id)
+        await self.answer(interaction, service.limits())
 
     def add_action(self, action):
         self.add_button(ACTIONS[action], action, self.open_action)

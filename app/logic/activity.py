@@ -41,6 +41,14 @@ def message_ngrams(text: str) -> set[str]:
 
 @class_decor
 class ActivityLogic(BaseLogic):
+    async def limits(self):
+        return await self.client.activity_points_limit()
+
+    async def reset(self, user_id):
+        if user_id is None:
+            return await self.client.activity_points_limit_reset_global(headers={'is_admin': 'true'})
+        return await self.client.activity_points_limit_reset(user_id, headers={'is_admin': 'true'})
+
     async def count_message(self, text: str) -> int | None:
         grams = message_ngrams(text)
         if len(grams) < MIN_UNIQUE_GRAMS:

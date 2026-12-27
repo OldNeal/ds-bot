@@ -40,5 +40,5 @@ class OtherPathModal(BaseModal['BeyonderService']):
 
     async def submit(self, interaction: Interaction, service: BeyonderService):
         answer = await service.promotion_paths(self.view.user_id, self.view.admin, self.path.value.strip(),
-                                               selected=getattr(self.view, 'selected', None))
+                                               selected=getattr(self.view, 'selected', None), seq=getattr(self.view, 'seq', None))
         await self.answer(interaction, answer)

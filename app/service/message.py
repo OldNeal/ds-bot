@@ -200,6 +200,9 @@ class MessageSender:
             return
 
     async def fallback(self, key: str, payload: dict[str, str], reason: str):
+        if payload.get('telegram_queued') == '1':
+            await self.client.delete(key)
+            return
         telegram_payload = {**payload, 'discord_error': reason}
         telegram_payload.pop('ds_id')
         async with self.client.pipeline() as pipe:

@@ -141,7 +141,7 @@ class SettingsGroupModal(SettingsModal):
         self.texts[parameter.tag] = (parameter, default)
         self.add_field(parameter.name, 4, parameter.tag, style=2, required=False, max_length=limit, value=default)
 
-    async def save(self, service: UserService) -> SettingsSnapshot:
+    def changes(self) -> dict:
         updates = {}
         if 'booleans' in self.submitted:
             checked = set(self.submitted['booleans'].get('values', []))
@@ -159,7 +159,10 @@ class SettingsGroupModal(SettingsModal):
             submitted = self.submitted.get(tag, {}).get('value', '')
             if submitted != default:
                 updates[tag] = text_value(submitted, parameter)
-        return await service.save_settings(updates)
+        return updates
+
+    async def save(self, service: UserService) -> SettingsSnapshot:
+        return await service.save_settings(self.changes())
 
 
 class SettingsJsonModal(SettingsModal):

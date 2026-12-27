@@ -6,6 +6,7 @@ from discord import Interaction
 from discord.ui import DesignerModal, Modal
 
 from app.exception.base import ALienCallbackError, BotError, PythonError
+from app.ds.chat_ttl import public_answer_ttl
 
 if TYPE_CHECKING:
     from app.service.base import BaseService
@@ -31,8 +32,9 @@ class ServiceModal(Generic[Service]):
             await interaction.response.defer(invisible=True)
         service = await self.service_cls.from_discord(interaction.user, interaction.guild)
         if not self.update_message:
+            self._answer_ephemeral = service.response_ephemeral() if self.ephemeral is None else self.ephemeral
             await interaction.response.defer(
-                ephemeral=service.response_ephemeral() if self.ephemeral is None else self.ephemeral,
+                ephemeral=self._answer_ephemeral,
                 invisible=False,
             )
         await self.submit(interaction, service)
@@ -41,11 +43,14 @@ class ServiceModal(Generic[Service]):
         raise NotImplementedError
 
     async def answer(self, interaction: Interaction, answer: Answer):
+        ttl = answer.delete_after
+        if ttl is None and not getattr(self, '_answer_ephemeral', True):
+            ttl = await public_answer_ttl(interaction.guild.id if interaction.guild else None)
         await interaction.edit_original_response(
             content=answer.content,
             embed=answer.embed,
             view=answer.view,
-            delete_after=answer.delete_after,
+            delete_after=ttl,
         )
 
     async def on_error(self, error: Exception, interaction: Interaction):

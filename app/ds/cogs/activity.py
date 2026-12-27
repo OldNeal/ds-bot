@@ -1,4 +1,5 @@
-from discord import Cog, Message, MessageType
+from discord import Cog, Message, MessageType, Option, User
+from discord.ext import commands
 
 from app.ds.cogs.base import BaseCog
 from app.service.activity import ActivityService
@@ -10,6 +11,20 @@ MIN_GUILD_MEMBERS = 50
 
 class ActivityCog(BaseCog):
     service_cls = ActivityService
+
+    @commands.slash_command(name='activity_limits', description='Показать дневной лимит активности')
+    async def limits(self, ctx):
+        answer = await ctx.service.limits()
+        await ctx.respond(answer.content, ephemeral=True)
+
+    @commands.slash_command(name='activity_reset', description='Сбросить лимит активности игрока')
+    async def reset_limit(self, ctx, member=Option(User, description='Игрок', default=None)):
+        await ctx.respond(await ctx.service.reset(member), ephemeral=True)
+
+    @commands.slash_command(name='activity_reset_global', description='Сбросить лимиты активности всех игроков')
+    async def reset_global(self, ctx, confirm=Option(bool, description='Подтвердить сброс для всех игроков')):
+        message = await ctx.service.reset(everyone=True) if confirm else 'Сброс отменён.'
+        await ctx.respond(message, ephemeral=True)
 
     @Cog.listener()
     async def on_message(self, message: Message) -> None:

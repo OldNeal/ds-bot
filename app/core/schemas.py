@@ -9,6 +9,24 @@ import pydantic
 
 from clientele.schemas import ListResponse  # noqa
 
+class QueryLLMAsk(pydantic.BaseModel):
+    prompt: str
+    system: str
+    max_tokens: int = 1500
+
+
+class AnswerLLMChat(pydantic.BaseModel):
+    content: str
+
+
+class AnswerLLMLimit(pydantic.BaseModel):
+    used: int | None
+    limit: int | None
+    remaining: int | None
+    ttl: int | None
+    unlimited: bool
+
+
 class BuffSource(pydantic.BaseModel):
     scope: typing.Literal['personal', 'organization', 'chat', 'global', 'system']
     source: str
@@ -616,7 +634,14 @@ class AnswerQuestion(pydantic.BaseModel):
     activity_points: int = 0
 
 
+class RatingInfo(pydantic.BaseModel):
+    value: float
+    deviation: float
+    volatility: float
+
+
 class AnswerQuestionAnswer(pydantic.BaseModel):
+    player_rating: RatingInfo | None = None
     user: "AnswerUserBody"
     purpose: typing.Optional[typing.Union["AnswerUserBody", None]] = None
     chat: typing.Optional[typing.Union["AnswerChatBody", None]] = None
@@ -787,6 +812,7 @@ class AnswerUserBody(pydantic.BaseModel):
 
 
 class AnswerUserQuestionStatistics(pydantic.BaseModel):
+    rating: RatingInfo | None = None
     user: "AnswerUserBody"
     purpose: typing.Optional[typing.Union["AnswerUserBody", None]] = None
     chat: typing.Optional[typing.Union["AnswerChatBody", None]] = None
@@ -1203,6 +1229,7 @@ class QueryWarehouseSettingDefault(pydantic.BaseModel):
 
 
 class Question(pydantic.BaseModel):
+    rating: RatingInfo | None = None
     body: str
     description: typing.Optional[str | None] = None
     tags: typing.Optional[list[str]] = None
@@ -2558,3 +2585,33 @@ class PromotionPreview(pydantic.BaseModel):
     stage_before: str | None
     stage_after: str | None
     path_changed: bool
+
+
+class BuffCatalogEntry(pydantic.BaseModel):
+    definition: str
+    name: str
+    kind: typing.Literal['buff', 'debuff']
+    description: str
+    condition: str | None = None
+    default_bonus: str = ''
+    scopes: list[str] | None = None
+
+
+class AdminBuffCatalog(pydantic.RootModel[list[BuffCatalogEntry]]):
+    pass
+
+
+class BuffGrantInput(pydantic.BaseModel):
+    definition: str
+    scope: typing.Literal['personal', 'organization', 'chat', 'server', 'global']
+    target_id: int | None = None
+    source: str
+    magnitude: float | None = None
+    duration_seconds: int | None = None
+    uses: int | None = None
+
+
+class BuffGrantPage(pydantic.BaseModel):
+    page: int
+    pages: int
+    items: list[BuffGrantInfo]

@@ -1,0 +1,129 @@
+import unittest
+from types import SimpleNamespace as N
+from unittest.mock import AsyncMock
+
+from app.ds.view.organ import OrganModal, OrganView
+from app.exception.base import CoreError
+from app.logic.organ import OrganLogic
+from app.service.organ import OrganService
+
+
+def permissions(**values):
+    defaults = dict(is_member=True, organ_id=7, is_send_announcement=False,
+                    is_redact_setting=False, is_capture=False, is_delete=False,
+                    is_give=False, is_redact_rank=False, is_redact_titul=False, is_kick=False)
+    defaults.update(values)
+    return N(**defaults)
+
+
+class OrganTests(unittest.IsolatedAsyncioTestCase):
+    def service(self):
+        service = object.__new__(OrganService)
+        service.ds_id = 123
+        service.logic = N()
+        return service
+
+    async def test_core_signatures_use_user_ids_and_no_legacy_body(self):
+        logic = OrganLogic(ds_id=123, user_id=9)
+        logic.client = N(organ_info=AsyncMock(), organ_member=AsyncMock(),
+                         organ_uprank=AsyncMock(), organ_settings_redact=AsyncMock())
+        await logic.info(7, 42)
+        await logic.member(42)
+        await logic.uprank(42, 3)
+        await logic.settings_redact({'name': 'New'})
+        logic.client.organ_info.assert_awaited_once_with(id=7, member_user_id=42)
+        logic.client.organ_member.assert_awaited_once_with(purpose_user_id=42)
+        logic.client.organ_uprank.assert_awaited_once_with(purpose_user_id=42, rank=3)
+        self.assertEqual(logic.client.organ_settings_redact.await_args.kwargs['data'].parametrs, {'name': 'New'})
+
+    async def test_card_actions_follow_permissions(self):
+        organ = N(id=7, member_counts=1)
+        data = N(organ=organ, for_buttons=permissions(is_delete=True, is_redact_setting=True))
+        view = OrganView(OrganService, 123, mode='info', data=data, back=None)
+        labels = [x.label for x in view.children]
+        self.assertIn('🗑️ Удалить', labels)
+        self.assertIn('⚙️ Настройки', labels)
+        self.assertNotIn('📣 Объявление', labels)
+        data.for_buttons = permissions(organ_id=8, is_delete=True, is_redact_setting=True)
+        view = OrganView(OrganService, 123, mode='info', data=data, back=None)
+        labels = [x.label for x in view.children]
+        self.assertNotIn('🗑️ Удалить', labels)
+        self.assertNotIn('⚙️ Настройки', labels)
+
+    async def test_confirmation_does_not_mutate_before_acceptance(self):
+        service = self.service()
+        service.logic.delete = AsyncMock()
+        answer = await service.confirm('delete', organ_id=7)
+        service.logic.delete.assert_not_awaited()
+        self.assertEqual(answer.view.state['organ_id'], 7)
+        await service.perform('delete', organ_id=7)
+        service.logic.delete.assert_awaited_once_with(7)
+
+    async def test_restore_requires_ownership_permission(self):
+        service = self.service()
+        service.logic.info = AsyncMock(return_value=N(for_buttons=permissions(is_give=False)))
+        service.logic.restore_chronicle = AsyncMock()
+        with self.assertRaises(CoreError):
+            await service.perform('restore', organ_id=7)
+        service.logic.restore_chronicle.assert_not_awaited()
+
+    async def test_announcement_preview_is_private_and_checks_permission(self):
+        service = self.service()
+        service.logic.info = AsyncMock(return_value=N(organ=N(id=7)))
+        service.logic.announcement_access = AsyncMock(return_value=N(can_send=False))
+        with self.assertRaises(CoreError):
+            await service.announcement(7, 'Привет')
+        view = OrganView(OrganService, 123, mode='menu')
+        modal = OrganModal(view, 'announcement', 'Текст', (7,), 700)
+        self.assertFalse(modal.update_message)
+        self.assertTrue(modal.ephemeral)
+
+    async def test_search_navigation_keeps_query_and_page(self):
+        service = self.service()
+        service.logic.search = AsyncMock(return_value=N(
+            page=N(number=2, max=4), count=1,
+            organs=[N(id=7, name='Организация', member_counts=3)]))
+        answer = await service.search('Найти', 2)
+        self.assertEqual(answer.view.state['value'], 'Найти')
+        self.assertEqual(answer.view.state['page'], 2)
+        service.logic.search.assert_awaited_once_with('Найти', 2)
+
+    async def test_stale_announcement_cannot_target_changed_organization(self):
+        service = self.service()
+        service.logic.info = AsyncMock(return_value=N(organ=N(id=8)))
+        service.logic.announcement_send = AsyncMock()
+        with self.assertRaises(CoreError):
+            await service.send_announcement(7, 'Текст')
+        service.logic.announcement_send.assert_not_awaited()
+
+    async def test_top_days_and_main_menu_navigation(self):
+        service = self.service()
+        service.logic.top_days = AsyncMock(return_value=N(page=N(number=0, max=1), count=0, organs=[]))
+        answer = await service.top_days()
+        self.assertEqual(answer.view.state['kind'], 'top_days')
+        service.logic.top_days.assert_awaited_once_with(0)
+        menu = await service.menu()
+        self.assertIn('↩️ В главное меню', [item.label for item in menu.view.children])
+
+    async def test_discord_announcement_notification(self):
+        from app.service.message import MessageSender
+        message = MessageSender.notification_text('organ:announcement', {
+            'organ_name': 'Организация', 'actor_name': 'Автор', 'actor_id': '1', 'text': 'Привет'
+        })
+        self.assertIn('Привет', message)
+        self.assertIn('Организация', message)
+
+    async def test_slash_cog_registers_organ_commands_without_context_option(self):
+        import discord
+        from app.ds.cogs.organ import OrganCog
+        bot = discord.Bot(intents=discord.Intents.none())
+        bot.add_cog(OrganCog(bot))
+        group = next(cmd for cmd in bot.pending_application_commands if cmd.name == 'organ')
+        self.assertLessEqual(len(group.subcommands), 25)
+        self.assertIn('top_days', [cmd.name for cmd in group.subcommands])
+        for command in group.subcommands:
+            self.assertNotIn('ctx', [option.name for option in command.options])
+
+
+if __name__ == '__main__':
+    unittest.main()

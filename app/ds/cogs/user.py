@@ -27,6 +27,17 @@ class UserCog(BaseCog):
         if not isinstance(error, BotError):
             raise error
 
+    @commands.slash_command(name='update', description='Обновить данные Discord в аккаунте OldNeal')
+    async def update(self, ctx: SlashContext[UserService]):
+        await ctx.service.refresh_account()
+        await ctx.interaction.edit_original_response(content='✅ Данные аккаунта обновлены.')
+
+    @commands.slash_command(name='deleteuser', description='Открыть подтверждение удаления своего аккаунта')
+    async def delete_user(self, ctx: SlashContext[UserService]):
+        account = await ctx.service.profile()
+        answer = await ctx.service.confirm_delete(account.user_id, 'discord', None)
+        await ctx.interaction.edit_original_response(content=answer.content, embed=answer.embed, view=answer.view)
+
     @commands.slash_command(description='Показать аккаунт OldNeal')
     async def user(
         self,

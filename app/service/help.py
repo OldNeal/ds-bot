@@ -38,7 +38,7 @@ class HelpService(BotService):
             ephemeral=True,
         )
 
-    async def commands(self, interaction):
+    async def available_commands(self, interaction):
         ctx = await interaction.client.get_application_context(copy(interaction))
         ctx.service = self
         ctx.user_id = self.logic.user_id
@@ -59,7 +59,10 @@ class HelpService(BotService):
         for command in interaction.client.walk_application_commands():
             if isinstance(command, SlashCommand) and await self.command_available(command, ctx, overrides):
                 available[command.qualified_name] = command.description
-        lines = [f'`/{name}` — {description}' for name, description in sorted(available.items())]
+        return [f'`/{name}` — {description}' for name, description in sorted(available.items())]
+
+    async def commands(self, interaction):
+        lines = await self.available_commands(interaction)
         return self.section('commands', '📜 Все команды', lines or ['Нет доступных команд.'])
 
     async def command_available(self, command, ctx, overrides):
@@ -84,6 +87,13 @@ class HelpService(BotService):
             entries = overrides.get(root.id, overrides.get(interaction.application_id, ()))
             if not self.guild_command_available(interaction, root.default_member_permissions, entries):
                 return False
+        if root.name == 'promo_list' and interaction.guild_id:
+            return False
+        if root.name in {'history_add', 'buff', 'promo_create'}:
+            if interaction.guild_id or not self.ds_id_in_admins:
+                return False
+        if root.name in {'activity_reset', 'activity_reset_global'} and not self.ds_id_in_admins:
+            return False
         if command.qualified_name in {'item give', 'item take'}:
             if self.logic.user_id not in self.settings.item_admin_user_ids:
                 return False

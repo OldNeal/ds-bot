@@ -6,6 +6,21 @@ from clientele import api as clientele_api
 from . import config, schemas
 
 client = clientele_api.APIClient(config=config.Config())
+ai_client = clientele_api.APIClient(config=config.Config(timeout=300.0))
+
+_llm_errors = {code: schemas.BaseExceptionResponse for code in (400, 403, 429, 432, 480, 500, 502, 503, 504)}
+_llm_errors[422] = schemas.HTTPValidationError
+
+
+@client.get('/llm/limit', response_map={200: schemas.AnswerLLMLimit, **_llm_errors})
+async def llm_limit(result: schemas.AnswerLLMLimit | schemas.BaseExceptionResponse | schemas.HTTPValidationError):
+    return result
+
+
+@ai_client.post('/llm/ask', response_map={200: schemas.AnswerLLMChat, **_llm_errors})
+async def llm_ask(result: schemas.AnswerLLMChat | schemas.BaseExceptionResponse | schemas.HTTPValidationError,
+                  data: schemas.QueryLLMAsk):
+    return result
 
 
 
@@ -1585,4 +1600,24 @@ async def main_endpoint(result: schemas.AnswerMain | schemas.BaseExceptionRespon
 
 @client.get('/beyonder/upseq/preview', response_map={200: schemas.PromotionPreview, 403: schemas.BaseExceptionResponse, 422: schemas.HTTPValidationError, 430: schemas.BaseExceptionResponse, 432: schemas.BaseExceptionResponse, 433: schemas.BaseExceptionResponse, 434: schemas.BaseExceptionResponse, 439: schemas.BaseExceptionResponse, 453: schemas.BaseExceptionResponse, 454: schemas.BaseExceptionResponse, 455: schemas.BaseExceptionResponse, 456: schemas.BaseExceptionResponse, 457: schemas.BaseExceptionResponse, 471: schemas.BaseExceptionResponse, 472: schemas.BaseExceptionResponse, 500: schemas.BaseExceptionResponse})
 async def beyonder_promotion_preview(result: schemas.PromotionPreview | schemas.BaseExceptionResponse | schemas.HTTPValidationError, path_name: str | None = None, seq: int | None = None):
+    return result
+
+
+@client.get('/admin/buffs/catalog', response_map={200: schemas.AdminBuffCatalog, 400: schemas.BaseExceptionResponse, 403: schemas.BaseExceptionResponse, 422: schemas.HTTPValidationError, 500: schemas.BaseExceptionResponse})
+async def admin_buff_catalog(result: schemas.AdminBuffCatalog | schemas.BaseExceptionResponse | schemas.HTTPValidationError):
+    return result
+
+
+@client.get('/admin/buffs', response_map={200: schemas.BuffGrantPage, 400: schemas.BaseExceptionResponse, 403: schemas.BaseExceptionResponse, 422: schemas.HTTPValidationError, 500: schemas.BaseExceptionResponse})
+async def admin_buff_list(result: schemas.BuffGrantPage | schemas.BaseExceptionResponse | schemas.HTTPValidationError, page: int | None = None, per_page: int | None = None):
+    return result
+
+
+@client.post('/admin/buffs/grant', response_map={200: schemas.BuffGrantInfo, 400: schemas.BaseExceptionResponse, 403: schemas.BaseExceptionResponse, 404: schemas.BaseExceptionResponse, 409: schemas.BaseExceptionResponse, 422: schemas.HTTPValidationError, 500: schemas.BaseExceptionResponse})
+async def admin_buff_grant(result: schemas.BuffGrantInfo | schemas.BaseExceptionResponse | schemas.HTTPValidationError, data: schemas.BuffGrantInput):
+    return result
+
+
+@client.post('/admin/buffs/{grant_id}/revoke', response_map={200: schemas.BuffGrantInfo, 400: schemas.BaseExceptionResponse, 403: schemas.BaseExceptionResponse, 404: schemas.BaseExceptionResponse, 422: schemas.HTTPValidationError, 500: schemas.BaseExceptionResponse})
+async def admin_buff_revoke(result: schemas.BuffGrantInfo | schemas.BaseExceptionResponse | schemas.HTTPValidationError, grant_id: int):
     return result

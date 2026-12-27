@@ -5,6 +5,8 @@ from typing import TYPE_CHECKING, Generic, TypeVar
 from discord import ApplicationContext, Interaction, Message
 from discord.ext import commands
 
+from app.ds.chat_ttl import public_answer_ttl
+
 if TYPE_CHECKING:
     from app.service.base import BaseService
 
@@ -19,15 +21,26 @@ class SlashContext(ApplicationContext, Generic[ServiceT]):
         service = getattr(self, 'service', None)
         if service is not None and not self.interaction.response.is_done():
             ephemeral = service.response_ephemeral(ephemeral)
+        actual_ephemeral = getattr(self, '_oldneal_ephemeral', ephemeral)
+        if not actual_ephemeral and kwargs.get('delete_after') is None:
+            ttl = await public_answer_ttl(self.guild.id if self.guild else None)
+            if ttl is not None: kwargs['delete_after'] = ttl
         return await super().respond(*args, ephemeral=ephemeral, **kwargs)
 
     async def defer_answer(self):
-        await self.defer(ephemeral=self.service.response_ephemeral())
+        self._oldneal_ephemeral = self.service.response_ephemeral()
+        await self.defer(ephemeral=self._oldneal_ephemeral)
 
 
 class PrefixContext(commands.Context, Generic[ServiceT]):
     service: ServiceT
     user_id: int | None
+
+    async def send(self, *args, **kwargs):
+        if kwargs.get('delete_after') is None:
+            ttl = await public_answer_ttl(self.guild.id if self.guild else None)
+            if ttl is not None: kwargs['delete_after'] = ttl
+        return await super().send(*args, **kwargs)
 
 
 class DiscordBot(commands.Bot):

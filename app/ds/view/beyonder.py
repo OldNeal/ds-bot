@@ -180,8 +180,9 @@ class BeyonderHistoryView(BeyonderCardLinkView):
 
 
 class BeyonderUpseqView(BeyonderView):
-    def add_items(self, user_id: int, choices: list[str], admin: bool, neighbors: list[str]):
+    def add_items(self, user_id: int, choices: list[str], admin: bool, neighbors: list[str], seq=None):
         self.user_id = user_id
+        self.seq = seq
         self.choices = choices
         self.admin = admin
         self.selected = choices[0]
@@ -200,10 +201,10 @@ class BeyonderUpseqView(BeyonderView):
         await interaction.response.defer()
 
     async def choose_neighbor(self, name, interaction: Interaction):
-        await self.update(interaction, lambda: self.servise.prepare_upseq(self.user_id, name, self.admin))
+        await self.update(interaction, lambda: self.servise.prepare_upseq(self.user_id, name, self.admin, self.seq))
 
     async def all_paths(self, interaction: Interaction):
-        await self.update(interaction, lambda: self.servise.promotion_paths(self.user_id, self.admin, selected=self.selected))
+        await self.update(interaction, lambda: self.servise.promotion_paths(self.user_id, self.admin, selected=self.selected, seq=self.seq))
 
     async def other_path(self, interaction: Interaction):
         from app.ds.modal.beyonder import OtherPathModal
@@ -211,10 +212,10 @@ class BeyonderUpseqView(BeyonderView):
 
     async def select_path(self, interaction: Interaction):
         path = self.choices[int(interaction.data['values'][0])]
-        await self.update(interaction, lambda: self.servise.prepare_upseq(self.user_id, path, self.admin))
+        await self.update(interaction, lambda: self.servise.prepare_upseq(self.user_id, path, self.admin, self.seq))
 
     async def confirm(self, interaction: Interaction):
-        await self.update(interaction, lambda: self.servise.confirm_upseq(self.user_id, self.choices[0], self.admin))
+        await self.update(interaction, lambda: self.servise.confirm_upseq(self.user_id, self.choices[0], self.admin, self.seq))
 
     async def cancel(self, interaction: Interaction):
         await self.update(interaction, lambda: self.servise.cancel_upseq(self.user_id))
@@ -276,10 +277,11 @@ class BeyonderListView(BeyonderView):
 
 
 class PromotionPathsView(BeyonderView):
-    def add_items(self, user_id, admin, paths, query=None, page=0, group=None, selected=None):
+    def add_items(self, user_id, admin, paths, query=None, page=0, group=None, selected=None, seq=None):
         from app.ds.view.wiki import WikiView
 
         self.user_id = user_id
+        self.seq = seq
         self.admin = admin
         self.query = query
         self.paths = paths
@@ -311,21 +313,21 @@ class PromotionPathsView(BeyonderView):
     async def select_path(self, interaction: Interaction):
         path_id = int(interaction.data['values'][0])
         name = next(p.name for p in self.paths if p.path_id == path_id)
-        await self.update(interaction, lambda: self.servise.prepare_upseq(self.user_id, name, self.admin))
+        await self.update(interaction, lambda: self.servise.prepare_upseq(self.user_id, name, self.admin, self.seq))
 
     async def select_group(self, interaction: Interaction):
         group = interaction.data['values'][0]
-        await self.update(interaction, lambda: self.servise.promotion_paths(self.user_id, self.admin, group=group, selected=self.selected))
+        await self.update(interaction, lambda: self.servise.promotion_paths(self.user_id, self.admin, group=group, selected=self.selected, seq=self.seq))
 
     async def previous(self, interaction: Interaction):
-        await self.update(interaction, lambda: self.servise.promotion_paths(self.user_id, self.admin, self.query, self.page-1, self.group, self.selected))
+        await self.update(interaction, lambda: self.servise.promotion_paths(self.user_id, self.admin, self.query, self.page-1, self.group, self.selected, self.seq))
 
     async def next(self, interaction: Interaction):
-        await self.update(interaction, lambda: self.servise.promotion_paths(self.user_id, self.admin, self.query, self.page+1, self.group, self.selected))
+        await self.update(interaction, lambda: self.servise.promotion_paths(self.user_id, self.admin, self.query, self.page+1, self.group, self.selected, self.seq))
 
     async def search(self, interaction: Interaction):
         from app.ds.modal.beyonder import OtherPathModal
         await interaction.response.send_modal(OtherPathModal(self))
 
     async def back(self, interaction: Interaction):
-        await self.update(interaction, lambda: self.servise.prepare_upseq(self.user_id, self.selected, self.admin))
+        await self.update(interaction, lambda: self.servise.prepare_upseq(self.user_id, self.selected, self.admin, self.seq))

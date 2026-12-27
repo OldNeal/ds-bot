@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any, Coroutine
 
 from app.exception.base import BotError, PythonError, ALienCallbackError
 from app.validate.ds import Answer
+from app.ds.chat_ttl import public_answer_ttl
 
 if TYPE_CHECKING:
     from app.service.base import BaseService
@@ -74,11 +75,15 @@ class BaseView(View):
             if interaction.response.is_done()
             else interaction.response.edit_message
         )
+        ttl = answer.delete_after
+        message = getattr(interaction, 'message', None)
+        if ttl is None and message and not message.flags.ephemeral:
+            ttl = await public_answer_ttl(interaction.guild.id if interaction.guild else None)
         await edit_message(
             content=answer.content,
             embed=answer.embed,
             view=answer.view,
             **({'attachments': []} if getattr(self, 'clear_attachments_on_answer', False) else {}),
-            delete_after=answer.delete_after
+            delete_after=ttl
             )
         return interaction

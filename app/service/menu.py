@@ -12,7 +12,7 @@ class MenuService(BotService):
     def menu(self, *, delete_on_open: bool = False) -> Answer:
         return Answer(
             content=self.text.menu(),
-            view=self.IKB.menu(delete_on_open=delete_on_open),
+            view=self.IKB.menu(delete_on_open=delete_on_open, show_chat=self.guild is not None),
             ephemeral=True,
         )
 

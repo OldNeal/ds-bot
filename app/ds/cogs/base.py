@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from discord import Bot, Cog, InteractionResponseType
+import re
+
+from discord import Bot, Cog, InteractionResponseType, Option
 from discord.ext import commands
 
 from app.ds.context import PrefixContext, SlashContext
@@ -41,6 +43,17 @@ class BaseCog(Cog):
             raise error
 
 class MainCog(BaseCog):
+    @commands.slash_command(name='duration', description='Перевести длительность в разные единицы времени')
+    async def duration(self, ctx, value=Option(str, description='Например, 2d3h7s', max_length=100)):
+        from app.ds.text.duration import duration_info
+        await ctx.respond(duration_info(value), ephemeral=True)
+
+    @commands.slash_command(name='emoji', description='Показать ID пользовательских эмодзи Discord')
+    async def emoji(self, ctx, value=Option(str, description='Эмодзи сервера', max_length=1000)):
+        matches = re.findall(r'<a?:(\w+):(\d{1,20})>', value)
+        lines = [f'{name} · `{emoji_id}`' for name, emoji_id in matches]
+        await ctx.respond('\n'.join(lines) or 'Отправьте пользовательский эмодзи сервера.', ephemeral=True)
+
     @commands.command()
     async def hello(self, ctx: PrefixContext[BaseService]):
         await ctx.send("Привет!")

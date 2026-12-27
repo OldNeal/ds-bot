@@ -56,6 +56,10 @@ class InfoService(BaseService):
             beyonder_list_context=beyonder_list_context,
         )
         view.add_item(button)
+        if data.member:
+            member = Button(label='Участник', emoji='🏛️', row=1, custom_id='info:member')
+            member.callback = partial(self.open_member, user_id=user_id)
+            view.add_item(member)
         if user_id == self.logic.user_id:
             inventory = Button(label='Инвентарь', emoji='🎒', row=1)
             inventory.callback = self.open_inventory
@@ -69,6 +73,13 @@ class InfoService(BaseService):
             view=view,
             ephemeral=True,
         )
+
+    async def open_member(self, interaction: Interaction, *, user_id: int):
+        from app.service.organ import OrganService
+        await interaction.response.defer(ephemeral=True, invisible=False)
+        service = await OrganService.from_discord(interaction.user, interaction.guild)
+        answer = await service.member(user_id)
+        await interaction.edit_original_response(content=answer.content, embed=answer.embed, view=answer.view)
 
     async def open_photo(self, interaction: Interaction, *, profile: AnswerProfileInfo, **context):
         await interaction.response.defer(invisible=True)

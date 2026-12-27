@@ -10,6 +10,11 @@ from app.service.menu import MenuService
 class MenuCog(BaseCog):
     service_cls = MenuService
 
+    @commands.slash_command(name='wiki', description='Открыть вики по путям и Великим Древним')
+    async def wiki(self, ctx: SlashContext[MenuService]):
+        answer = ctx.service.wiki()
+        await ctx.respond(content=answer.content, view=answer.view, ephemeral=True)
+
     @commands.slash_command(name='menu', description='Открыть главное меню')
     async def slash_menu(self, ctx: SlashContext[MenuService]):
         answer = ctx.service.menu()

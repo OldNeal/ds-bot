@@ -40,9 +40,9 @@ class BeyonderLogic(BaseLogic):
         self.actor_id()
         return {'is_admin': str(admin).lower()}
 
-    async def drink(self, user_id: int, path_name: str, admin: bool):
+    async def drink(self, user_id: int, path_name: str, admin: bool, seq: int | None = None):
         return await self.client.beyonder_drink(
-            purpose_user_id=user_id, path_name=path_name, headers=self.mutation_headers(admin),
+            purpose_user_id=user_id, path_name=path_name, headers=self.mutation_headers(admin), **({'seq': seq} if seq is not None else {}),
         )
 
     async def promotion_preview(self, user_id: int, path_name: str, seq: int | None = None, admin: bool = False):
@@ -50,14 +50,14 @@ class BeyonderLogic(BaseLogic):
             path_name=path_name, seq=seq, headers={'user_id': str(user_id), 'is_admin': str(admin).lower()},
         )
 
-    async def upseq(self, user_id: int, path_name: str, admin: bool):
+    async def upseq(self, user_id: int, path_name: str, admin: bool, seq: int | None = None):
         return await self.client.beyonder_upseq(
-            purpose_user_id=user_id, path_name=path_name, headers=self.mutation_headers(admin),
+            purpose_user_id=user_id, path_name=path_name, headers=self.mutation_headers(admin), **({'seq': seq} if seq is not None else {}),
         )
 
-    async def downseq(self, user_id: int, path_name: str | None, admin: bool):
+    async def downseq(self, user_id: int, path_name: str | None, admin: bool, seq: int | None = None):
         return await self.client.beyonder_dowseq(
-            purpose_user_id=user_id, path_name=path_name, headers=self.mutation_headers(admin),
+            purpose_user_id=user_id, path_name=path_name, headers=self.mutation_headers(admin), **({'seq': seq} if seq is not None else {}),
         )
 
     async def kill(self, user_id: int, admin: bool):

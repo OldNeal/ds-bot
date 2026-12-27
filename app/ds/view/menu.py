@@ -6,8 +6,13 @@ from discord.ui import Button
 from app.ds.view.base import BaseView
 from app.ds.modal.promocode import PromoCodeModal
 from app.service.achievement import AchievementService
+from app.service.chat import ChatService
 from app.service.help import HelpService
 from app.service.items import ItemService
+from app.service.llm_chat import LLMChatService
+from app.service.news_paper import NewsPaperService
+from app.service.organ import OrganService
+from app.service.question import QuestionService
 from app.service.shop import ShopService
 from app.service.stats import StatsService
 from app.service.user import UserService
@@ -15,7 +20,7 @@ from app.service.wiki import WikiService
 
 
 class MenuView(BaseView):
-    def add_items(self, *, delete_on_open: bool):
+    def add_items(self, *, delete_on_open: bool, show_chat=False):
         self.delete_on_open = delete_on_open
         sections = (
             ('profile', 'Аккаунт', '👤', 0, UserService, UserService.show_profile, ()),
@@ -25,7 +30,13 @@ class MenuView(BaseView):
             ('shop', 'Магазин', '🛒', 1, ShopService, ShopService.show, ()),
             ('stats', 'Статистика', '📊', 2, StatsService, StatsService.all, ()),
             ('help', 'Справка', '❔', 2, HelpService, HelpService.main, ()),
+            ('organ', 'Организации', '🏛️', 3, OrganService, OrganService.menu, ()),
+            ('newspaper', 'Газеты', '📰', 3, NewsPaperService, NewsPaperService.menu, ()),
+            ('question', 'Викторина', '📯', 3, QuestionService, QuestionService.menu, ()),
+            ('ai', 'Спросить ИИ', '🤖', 4, LLMChatService, LLMChatService.menu, ()),
         )
+        if show_chat:
+            sections += (('chat', 'Сервер', '💬', 4, ChatService, ChatService.menu, ()),)
         for action, label, emoji, row, service_cls, method, args in sections:
             button = Button(label=label, emoji=emoji, row=row, custom_id=f'menu:{action}')
             button.callback = partial(self.open_section, service_cls, method, args)
@@ -34,13 +45,6 @@ class MenuView(BaseView):
         promo = Button(label='Промокод', emoji='🎟️', row=1, custom_id='menu:promo')
         promo.callback = self.open_promo
         self.add_item(promo)
-
-        for action, label, emoji, row in (
-            ('organ', 'Организации', '🏛️', 3),
-            ('newspaper', 'Газеты', '📰', 3),
-            ('question', 'Викторина', '📯', 3),
-        ):
-            self.add_item(Button(label=label, emoji=emoji, row=row, custom_id=f'menu:{action}', disabled=True))
 
         wiki = Button(label='Вики', emoji='📚', row=2, custom_id='menu:wiki')
         wiki.callback = self.open_wiki

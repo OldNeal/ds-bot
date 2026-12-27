@@ -1,4 +1,5 @@
 class RedisKeys:
+    DISCORD_CHAT_SETTINGS = 'discord:server:settings:{guild_id}'
     ACHIEVEMENT_SHOWCASE_LOCK = 'achievement:showcase:lock:{user_id}'
     TELEGRAM_BRIDGE_STREAM = 'oldneal:telegram-discord:v1:{source_id}:events'
     TELEGRAM_BRIDGE_POST = 'oldneal:telegram-discord:v1:{source_id}:discord:{target_id}:{post_id}'

@@ -29,6 +29,10 @@ def admin_option():
     return Option(bool, name='админ', description='Включить режим администратора OldNeal', default=False)
 
 
+def seq_option():
+    return Option(int, name='последовательность', description='Целевая последовательность (режим администратора)', default=None, min_value=-1, max_value=9)
+
+
 class BeyonderCog(BaseCog):
     service_cls = BeyonderService
     time = SlashCommandGroup('time', 'Время продвижения потустороннего')
@@ -68,16 +72,16 @@ class BeyonderCog(BaseCog):
     @commands.slash_command(description='Выпить зелье')
     async def drink(
         self, ctx: SlashContext[BeyonderService], path=path_option(required=True), user=player_option(), discord_id=discord_id_option(),
-        oldneal_id=oldneal_id_option(), admin=admin_option(),
+        oldneal_id=oldneal_id_option(), admin=admin_option(), seq=seq_option(),
     ):
-        await self.show(ctx, ctx.service.drink, user, discord_id, oldneal_id, path, admin)
+        await self.show(ctx, ctx.service.drink, user, discord_id, oldneal_id, path, admin, seq)
 
     @commands.slash_command(description='Поднять последовательность')
     async def upseq(
         self, ctx: SlashContext[BeyonderService], path=path_option(), user=player_option(), discord_id=discord_id_option(),
-        oldneal_id=oldneal_id_option(), admin=admin_option(),
+        oldneal_id=oldneal_id_option(), admin=admin_option(), seq=seq_option(),
     ):
-        await self.show(ctx, ctx.service.prepare_upseq, user, discord_id, oldneal_id, path, admin)
+        await self.show(ctx, ctx.service.prepare_upseq, user, discord_id, oldneal_id, path, admin, seq)
 
     @commands.command(name='upseq', help='Подготовить своё продвижение', ignore_extra=False)
     async def prefix_upseq(self, ctx: PrefixContext[BeyonderService]):
@@ -91,9 +95,9 @@ class BeyonderCog(BaseCog):
     @commands.slash_command(description='Понизить последовательность')
     async def downseq(
         self, ctx: SlashContext[BeyonderService], path=path_option(), user=player_option(), discord_id=discord_id_option(),
-        oldneal_id=oldneal_id_option(), admin=admin_option(),
+        oldneal_id=oldneal_id_option(), admin=admin_option(), seq=seq_option(),
     ):
-        await self.show(ctx, ctx.service.downseq, user, discord_id, oldneal_id, path, admin)
+        await self.show(ctx, ctx.service.downseq, user, discord_id, oldneal_id, path, admin, seq)
 
     @commands.slash_command(description='Потерять контроль')
     async def kill(

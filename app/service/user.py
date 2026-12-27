@@ -159,6 +159,9 @@ class UserService(BotService):
     ikb_cls = UserIKB
     IKB: UserIKB
 
+    async def refresh_account(self):
+        return await self.logic.update_discord_user(self.user, headers=self.logic.request_headers(self.request_id))
+
     async def profile(self, member=None, discord_id: str | None = None):
         if member is not None and discord_id is not None:
             raise UserProfileArgumentsError()

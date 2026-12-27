@@ -9,6 +9,7 @@ from app.ds.view.base import BaseView
 class HelpView(BaseView):
     def add_items(self, *, screen, title=None, pages=None, page=0, settings_options=None):
         if screen == 'main':
+            self.add_action('ask', 'Спросить ИИ о командах', '🤖', 1)
             self.add_action('commands', 'Список команд', '🕹️', 0)
             self.add_action('beyonder_system', 'Система потусторонних', '⚗️', 0)
             self.add_action('madness_help', 'Безумие', '🌀', 0)
@@ -55,6 +56,10 @@ class HelpView(BaseView):
         self.add_item(select)
 
     async def open_section(self, action, interaction: Interaction):
+        if action == 'ask':
+            from app.ds.modal.llm_chat import AskModal
+            from app.service.llm_chat import LLMChatService
+            return await interaction.response.send_modal(AskModal(LLMChatService, self.ds_id, True))
         method = getattr(self.servise, action)
         if action in {'commands', 'settings_help', 'beyonder_system'}:
             await interaction.response.defer(invisible=True)
