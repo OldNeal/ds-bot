@@ -78,6 +78,7 @@ class BaseView(View):
             content=answer.content,
             embed=answer.embed,
             view=answer.view,
+            **({'attachments': []} if getattr(self, 'clear_attachments_on_answer', False) else {}),
             delete_after=answer.delete_after
             )
         return interaction
