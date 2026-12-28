@@ -27,6 +27,8 @@ class ShopText(BaseText):
             lines.append('🎁 Можно получить бесплатно.')
         if offer.availability.blocked_by:
             lines.append('⛔ Сейчас товар недоступен.')
+        if 'organ_member' in offer.availability.blocked_by:
+            lines.append('Для покупки вступите в организацию.')
         labels = {'stock': 'Остаток', 'per_user': 'На пользователя', 'day': 'За день',
                   'week': 'За неделю', 'month': 'За месяц', 'custom': 'За период'}
         for key, value in offer.availability.remaining.items():

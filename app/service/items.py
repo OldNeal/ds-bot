@@ -115,7 +115,8 @@ class ItemService(BotService):
             raise CoreError('Действие больше недоступно')
         tag = matches[0]
         draft = ItemActionDraft(id=uuid4().hex, action=tag, stack_id=stack.id, metadata=actions[tag])
-        return self.use_step(item_id, page, draft, self.actor_id(), maximum=min(MAX_ITEM_VALUE, stack.quantity))
+        maximum = min(MAX_ITEM_VALUE, stack.quantity) if draft.metadata.allow_multiple else 1
+        return self.use_step(item_id, page, draft, self.actor_id(), maximum=maximum)
 
     def use_step(self, item_id, page, draft, actor_id, maximum=1) -> Answer:
         return Answer(content=self.text.use_step(draft, maximum), view=self.IKB.use_step(
@@ -131,7 +132,8 @@ class ItemService(BotService):
         stack = max((stack for stack in item.stacks or [] if stack.quantity > 0), key=lambda stack: stack.quantity, default=None)
         if stack is None:
             raise CoreError('Предмет больше недоступен')
-        quantity = parse_number(raw, min(MAX_ITEM_VALUE, stack.quantity))
+        maximum = min(MAX_ITEM_VALUE, stack.quantity) if draft.metadata.allow_multiple else 1
+        quantity = parse_number(raw, maximum)
         updated = draft.model_copy(update={'stack_id': stack.id, 'quantity': quantity})
         return self.use_step(item_id, page, updated, actor_id)
 
@@ -174,7 +176,7 @@ class ItemService(BotService):
             raise CoreError('Действие устарело. Откройте предмет заново.', status_code=400)
         item = await self.logic.item(item_id, 'inventory')
         current = item_actions(item.actions).get(draft.action)
-        if not item.parameters.usable or current != draft.metadata or not any(
+        if (not draft.metadata.allow_multiple and draft.quantity != 1) or not item.parameters.usable or current != draft.metadata or not any(
             s.id == draft.stack_id and s.quantity >= draft.quantity for s in item.stacks or []
         ):
             raise CoreError('Предмет или действие изменились. Откройте предмет заново.', status_code=400)

@@ -6,6 +6,36 @@ from app.logic.utils import class_decor
 
 @class_decor
 class OrganLogic(BaseLogic):
+    async def invitation_list(self, scope, page=0):
+        return await self.client.organ_invitation_list(scope=scope, page=page, per_page=10)
+
+    async def invitation_create(self, target):
+        return await self.client.organ_invitation_create(purpose_user_id=target)
+
+    async def invitation_accept(self, token):
+        return await self.client.organ_invitation_accept(invitation_id=token)
+
+    async def invitation_decline(self, token):
+        return await self.client.organ_invitation_decline(invitation_id=token)
+
+    async def invitation_revoke(self, token):
+        return await self.client.organ_invitation_revoke(invitation_id=token)
+
+    async def application_list(self, scope, page=0):
+        return await self.client.organ_application_list(scope=scope, page=page, per_page=10)
+
+    async def application_create(self, target):
+        return await self.client.organ_application_create(organ_id=target)
+
+    async def application_accept(self, token):
+        return await self.client.organ_application_accept(application_id=token)
+
+    async def application_decline(self, token):
+        return await self.client.organ_application_decline(application_id=token)
+
+    async def application_revoke(self, token):
+        return await self.client.organ_application_revoke(application_id=token)
+
     async def resolve_target(self, discord_id=None, user_id=None):
         if user_id is not None:
             return user_id
@@ -23,6 +53,9 @@ class OrganLogic(BaseLogic):
 
     async def info(self, organ_id=None, user_id=None):
         return await self.client.organ_info(id=organ_id, member_user_id=user_id)
+
+    async def buffs(self, page=0):
+        return await self.client.organ_buff_list(history=False, page=page, per_page=5)
 
     async def info_members(self, organ_id=None, page=0):
         return await self.client.organ_info_members(id=organ_id, page=page)
@@ -87,6 +120,59 @@ class OrganLogic(BaseLogic):
     async def settings_default(self, parametr=None, group=None, is_all=False):
         value = schemas.OrganSettingDefault(parametr=parametr, group=group, is_all=is_all)
         return await self.client.organ_settings_default(data=schemas.QueryOrganSettingDefault(to_default=value))
+
+    async def quest(self):
+        return await self.client.organ_quest()
+
+    async def warehouses(self):
+        return await self.client.warehouse_list()
+
+    async def warehouse_contents(self, warehouse_id, page=0):
+        return await self.client.warehouse_contents(warehouse_id=warehouse_id, page=page, per_page=10)
+
+    async def warehouse_inventory(self, page):
+        return await self.client.item_inventory(page=page, per_page=10)
+
+    async def warehouse_create(self, name):
+        return await self.client.warehouse_create(data=schemas.WarehouseName(name=name))
+
+    async def warehouse_rename(self, warehouse_id, name):
+        return await self.client.warehouse_rename(warehouse_id=warehouse_id, data=schemas.WarehouseName(name=name))
+
+    async def warehouse_delete(self, warehouse_id):
+        return await self.client.warehouse_delete(warehouse_id=warehouse_id)
+
+    async def warehouse_transfer(self, item_id, quantity, source_warehouse_id=None, target_warehouse_id=None):
+        data = schemas.WarehouseTransfer(item_id=item_id, quantity=quantity,
+                                         source_warehouse_id=source_warehouse_id,
+                                         target_warehouse_id=target_warehouse_id)
+        return await self.client.warehouse_transfer(data=data)
+
+    async def warehouse_settings(self, warehouse_id):
+        return await self.client.warehouse_settings(warehouse_id=warehouse_id)
+
+    async def warehouse_settings_values(self, warehouse_id):
+        return await self.client.warehouse_settings_values(warehouse_id=warehouse_id)
+
+    async def warehouse_settings_redact(self, warehouse_id, values):
+        return await self.client.warehouse_settings_redact(
+            warehouse_id=warehouse_id, data=schemas.QueryOrganSetting(parametrs=values))
+
+    async def warehouse_reset(self, warehouse_id):
+        reset = schemas.WarehouseSettingDefault(parametr=None, group=None, is_all=True)
+        return await self.client.warehouse_settings_default(
+            warehouse_id=warehouse_id, data=schemas.QueryWarehouseSettingDefault(to_default=reset))
+
+    async def warehouse_access(self, warehouse_id, member_user_id):
+        return await self.client.warehouse_access_get(warehouse_id=warehouse_id, member_user_id=member_user_id)
+
+    async def warehouse_access_replace(self, warehouse_id, member_user_id, values):
+        return await self.client.warehouse_access_replace(
+            warehouse_id=warehouse_id, member_user_id=member_user_id,
+            data=schemas.WarehouseAccessOverride(**values))
+
+    async def quest_ranking(self, weeks_ago=0, page=0):
+        return await self.client.organ_quest_ranking(weeks_ago=weeks_ago, page=page, per_page=10)
 
     async def chronicle(self, organ_id, page=0, event_type=None):
         return await self.client.organ_chronicle(organ_id=organ_id, page=page, per_page=8, event_type=event_type)

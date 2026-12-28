@@ -36,7 +36,7 @@ class BuffText(BaseText):
                 status = cls.statuses.get(source.status, source.status)
                 lines.append(f'\n⚙️ {cls.md(source.bonus).escape()} · {cls.md(status).escape()}')
                 continue
-            lines.append(f'\n📌 **{cls.md(scope).escape()} · {cls.md(source.source).escape()}**')
+            lines.append(f'\n📌 **{cls.md(scope).escape()} · {cls.md(source.source_description or source.source).escape()}**')
             lines.append(f'✨ Эффект: {cls.md(source.bonus).escape()} · {cls.md(cls.statuses.get(source.status, source.status)).escape()}')
             if source.expires_at:
                 expiry = source.expires_at

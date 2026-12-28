@@ -1,11 +1,13 @@
+import asyncio
+from datetime import datetime, timezone
 from time import monotonic
 
 from discord import Bot, Cog, Guild, Member, VoiceChannel, VoiceState
-from discord.ext import tasks
+from apscheduler.jobstores.base import JobLookupError
 
 from app.ds.cogs.base import BaseCog
 from app.service.activity import ActivityService
-from config import settings
+from config import scheduler, settings
 
 
 SECONDS_PER_MINUTE = 60
@@ -13,13 +15,20 @@ SECONDS_PER_MINUTE = 60
 
 class VoiceActivityCog(BaseCog):
     service_cls = ActivityService
+    job_id = 'discord_voice_activity'
 
     def __init__(self, bot: Bot):
         super().__init__(bot)
         self.sessions: dict[VoiceChannel, dict[Member, float]] = {}
+        self.pay_task = None
 
     def cog_unload(self):
-        self.pay_active_sessions.cancel()
+        try:
+            scheduler.remove_job(self.job_id)
+        except JobLookupError:
+            pass
+        if self.pay_task is not None:
+            self.pay_task.cancel()
 
     def sync_channel(
         self, channel: VoiceChannel, now: float, *, pay_active: bool = False,
@@ -84,8 +93,12 @@ class VoiceActivityCog(BaseCog):
         now = monotonic()
         for guild in self.bot.guilds:
             self.sync_guild(guild, now)
-        if not self.pay_active_sessions.is_running():
-            self.pay_active_sessions.start()
+        if scheduler.get_job(self.job_id) is None:
+            scheduler.add_job(
+                self.pay_active_sessions, trigger='interval', seconds=SECONDS_PER_MINUTE,
+                next_run_time=datetime.now(timezone.utc), id=self.job_id,
+                replace_existing=True, max_instances=1, coalesce=True, misfire_grace_time=None,
+            )
 
     def sync_guild(self, guild: Guild, now: float) -> None:
         for channel in guild.voice_channels:
@@ -107,16 +120,19 @@ class VoiceActivityCog(BaseCog):
     async def on_disconnect(self):
         self.sessions.clear()
 
-    @tasks.loop(seconds=SECONDS_PER_MINUTE)
     async def pay_active_sessions(self):
-        if not self.bot.is_ready():
-            return
+        self.pay_task = asyncio.current_task()
+        try:
+            if not self.bot.is_ready():
+                return
 
-        now = monotonic()
-        rewards = []
-        for channel in tuple(self.sessions):
-            if self.bot.get_channel(channel.id) is None:
-                self.sessions.pop(channel)
-                continue
-            rewards.extend(self.sync_channel(channel, now, pay_active=True))
-        await self.pay_rewards(rewards)
+            now = monotonic()
+            rewards = []
+            for channel in tuple(self.sessions):
+                if self.bot.get_channel(channel.id) is None:
+                    self.sessions.pop(channel)
+                    continue
+                rewards.extend(self.sync_channel(channel, now, pay_active=True))
+            await self.pay_rewards(rewards)
+        finally:
+            self.pay_task = None

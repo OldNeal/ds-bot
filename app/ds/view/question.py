@@ -1,14 +1,17 @@
 import asyncio
+from datetime import datetime, timedelta, timezone
 from functools import partial
 from time import monotonic
 
 from discord import ButtonStyle, HTTPException, SelectOption
 from discord.ui import Select
+from apscheduler.jobstores.base import JobLookupError
 
 from app.ds.text.question import QuestionText
 
 from app.ds.view.base import BaseView
 from app.exception.base import BotError
+from config import scheduler
 
 
 class QuestionView(BaseView):
@@ -79,7 +82,13 @@ class QuestionView(BaseView):
                 view = result.view
                 self.active[self.ds_id] = view
                 view.deadline = monotonic() + 60
-                view.timer = asyncio.create_task(view.expire(interaction, self.servise))
+                view.timer_id = f'discord_quiz:{view.ds_id}'
+                scheduler.add_job(
+                    view.expire, trigger='date',
+                    run_date=datetime.now(timezone.utc) + timedelta(seconds=60),
+                    args=[interaction, self.servise], id=view.timer_id, replace_existing=True,
+                    misfire_grace_time=None,
+                )
             except BaseException:
                 self.active.pop(self.ds_id, None)
                 raise
@@ -91,7 +100,10 @@ class QuestionView(BaseView):
                 if action == 'answer':
                     reason = None if args else QuestionText.declined
                     result = await self.servise.finish(self.question.question_id, *args, reason=reason)
-                    self.timer.cancel()
+                    try:
+                        scheduler.remove_job(self.timer_id)
+                    except JobLookupError:
+                        pass
                     self.active.pop(self.ds_id, None)
                     self.stop()
                     return await self.answer(interaction, result)
@@ -107,7 +119,6 @@ class QuestionView(BaseView):
         await self.answer(interaction, getattr(self.servise, action)(*args))
 
     async def expire(self, interaction, service):
-        await asyncio.sleep(max(0, self.deadline - monotonic()))
         async with self.lock:
             if self.active.get(self.ds_id) is not self:
                 return

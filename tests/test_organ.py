@@ -67,12 +67,31 @@ class OrganTests(unittest.IsolatedAsyncioTestCase):
         labels = [x.label for x in view.children]
         self.assertIn('Удалить', labels)
         self.assertIn('Настройки', labels)
+        self.assertIn('Эффекты', labels)
         self.assertNotIn('Объявление', labels)
         data.for_buttons = permissions(organ_id=8, is_delete=True, is_redact_setting=True)
         view = OrganView(OrganService, 123, mode='info', data=data, back=None)
         labels = [x.label for x in view.children]
         self.assertNotIn('Удалить', labels)
         self.assertNotIn('Настройки', labels)
+        self.assertNotIn('Эффекты', labels)
+
+    async def test_organ_buffs_follow_membership_and_open_detail(self):
+        service = self.service()
+        entry = N(definition='bonus', name='Бонус', kind='buff', bonus='+10%',
+                  description='Описание', condition=None, sources=[])
+        service.logic.info = AsyncMock(return_value=N(organ=N(id=7)))
+        service.logic.buffs = AsyncMock(return_value=N(items=[entry], page=0, pages=1))
+        result = await service.buffs(7)
+        self.assertEqual(result.embed.title, '✨ Эффекты организации')
+        self.assertEqual(result.view.state['entries'], [entry])
+        result = await service.buffs(7, selected='bonus')
+        self.assertEqual(result.view.mode, 'buff_detail')
+        service.logic.info.return_value = N(organ=N(id=8))
+        service.logic.buffs.reset_mock()
+        with self.assertRaises(CoreError):
+            await service.buffs(7)
+        service.logic.buffs.assert_not_awaited()
 
     async def test_confirmation_does_not_mutate_before_acceptance(self):
         service = self.service()

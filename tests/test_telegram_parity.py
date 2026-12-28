@@ -2,7 +2,9 @@ import asyncio
 import unittest
 from time import monotonic
 from types import SimpleNamespace as N
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
+
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from app.core.schemas import Question, QuestionAnswer, SettingGroupValidate, SettingParametrValidate
 from app.ds.modal.settings import ScopeGroupModal, ScopeJsonModal
@@ -68,6 +70,24 @@ class DiscordParityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(controls['ai:shop'], 'Купить билет')
         self.assertEqual(controls['ai:inventory'], 'Использовать билет')
         self.assertEqual(controls['ai:limit'], 'Мой лимит')
+
+    async def test_answer_removes_quiz_timer(self):
+        scheduler = AsyncIOScheduler()
+        with patch('app.ds.view.question.scheduler', scheduler):
+            menu = self.service.menu().view
+            menu.servise = self.service
+            menu.answer = AsyncMock()
+            await menu.open('start', (), self.interaction)
+            quiz = QuestionView.active[self.user.id]
+            timer = scheduler.get_job(quiz.timer_id)
+            self.assertIsNotNone(timer)
+            quiz.servise = self.service
+            quiz.answer = AsyncMock()
+            self.service.finish = AsyncMock()
+            await quiz.open('answer', (2,), self.interaction)
+            self.assertIsNone(scheduler.get_job(quiz.timer_id))
+            await timer.func(*timer.args)
+            self.service.finish.assert_awaited_once()
 
     async def test_my_questions_select_opens_question_and_keeps_page(self):
         questions = [N(question_id=17, body='Первый вопрос'), N(question_id=23, body='Второй вопрос')]

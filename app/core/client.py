@@ -8,6 +8,26 @@ from . import config, schemas
 client = clientele_api.APIClient(config=config.Config())
 ai_client = clientele_api.APIClient(config=config.Config(timeout=300.0))
 
+
+_quest_errors = {
+    code: schemas.BaseExceptionResponse
+    for code in (403, 404, 419, 420, 427, 432, 437, 458, 475, 500)
+}
+_quest_errors[422] = schemas.HTTPValidationError
+
+
+@client.get('/organ/quest', response_map={200: schemas.AnswerOrganQuest, **_quest_errors})
+async def organ_quest(result: schemas.AnswerOrganQuest | schemas.BaseExceptionResponse | schemas.HTTPValidationError):
+    return result
+
+
+@client.get('/organ/quest/ranking', response_map={200: schemas.AnswerOrganQuestRanking, **_quest_errors})
+async def organ_quest_ranking(
+    result: schemas.AnswerOrganQuestRanking | schemas.BaseExceptionResponse | schemas.HTTPValidationError | None,
+    weeks_ago: int = 0, page: int = 0, per_page: int = 10,
+):
+    return result
+
 _llm_errors = {code: schemas.BaseExceptionResponse for code in (400, 403, 429, 432, 480, 500, 502, 503, 504)}
 _llm_errors[422] = schemas.HTTPValidationError
 
@@ -55,6 +75,14 @@ async def buff_list(
     history: bool | None = None,
     page: int | None = None,
     per_page: int | None = None,
+) -> schemas.BuffPage | schemas.BaseExceptionResponse | schemas.HTTPValidationError:
+    return result
+
+
+@client.get('/organ/buffs', response_map={200: schemas.BuffPage, 403: schemas.BaseExceptionResponse, 422: schemas.HTTPValidationError, 432: schemas.BaseExceptionResponse, 458: schemas.BaseExceptionResponse, 500: schemas.BaseExceptionResponse})
+async def organ_buff_list(
+    result: schemas.BuffPage | schemas.BaseExceptionResponse | schemas.HTTPValidationError,
+    history: bool | None = None, page: int | None = None, per_page: int | None = None,
 ) -> schemas.BuffPage | schemas.BaseExceptionResponse | schemas.HTTPValidationError:
     return result
 

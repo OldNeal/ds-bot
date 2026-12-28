@@ -1,6 +1,7 @@
 from app.service.main import BotService
 from app.logic.organ import OrganLogic
 from app.ds.text.organ import OrganText
+from app.ds.text.buff import BuffText
 from app.ds.buttons.organ import OrganIKB
 from app.exception.base import CoreError
 from app.validate.ds import Answer
@@ -13,6 +14,34 @@ class OrganService(BotService):
 
     def screen(self, content, mode, *, embed=None, **kwargs):
         return Answer(content=content, embed=embed, view=self.IKB.screen(mode, **kwargs), ephemeral=True)
+
+    async def recruitment(self, kind, scope, page=0):
+        data = await getattr(self.logic, f'{kind}_list')(scope, page)
+        entries = data.invitations if kind == 'invitation' else data.applications
+        return self.screen(None, 'recruitment', embed=self.text.recruitment_list(kind, scope, entries),
+                           kind=kind, scope=scope, entries=entries, page=data.page.number, max_page=data.page.max)
+
+    async def recruitment_create(self, kind, target):
+        try:
+            target = int(target)
+        except ValueError:
+            raise CoreError('Введите числовой ID.')
+        if not 1 <= target <= 2_147_483_647:
+            raise CoreError('Проверьте ID.')
+        text = f'📨 Пригласить игрока ID {target}?' if kind == 'invitation' else f'📝 Подать заявку в организацию №{target}?'
+        return self.screen(text, 'recruitment_create', kind=kind, target=target)
+
+    async def recruitment_send(self, kind, target):
+        await getattr(self.logic, f'{kind}_create')(target)
+        text = '✅ Приглашение отправлено.' if kind == 'invitation' else '✅ Заявка отправлена.'
+        return self.screen(text, 'recruitment_back')
+
+    async def recruitment_action(self, kind, scope, token, action):
+        await getattr(self.logic, f'{kind}_{action}')(token)
+        if action == 'accept' and scope == 'incoming':
+            return await self.my_organ()
+        text = {'accept': '✅ Заявка принята.', 'decline': '✅ Отклонено.', 'revoke': '✅ Отозвано.'}[action]
+        return self.screen(text, 'recruitment_back')
 
     async def menu(self):
         return self.screen(self.text.menu(), 'menu')
@@ -60,6 +89,27 @@ class OrganService(BotService):
     async def info_description(self, organ_id):
         data = await self.logic.info_description(organ_id)
         return self.screen(None, 'back_info', embed=self.text.description(data), organ_id=data.id)
+
+    async def buffs(self, organ_id, page=0, selected=None, detail_page=0):
+        if (await self.logic.info()).organ.id != organ_id:
+            raise CoreError(self.text.changed)
+        result = await self.logic.buffs(page)
+        if result.pages and page >= result.pages:
+            result = await self.logic.buffs(result.pages - 1)
+        entry = next((item for item in result.items if item.definition == selected), None)
+        if entry:
+            pages = BuffText.card_pages(entry)
+            detail_page = min(max(detail_page, 0), len(pages) - 1)
+            return self.screen(None, 'buff_detail', embed=BuffText.card(entry, pages, detail_page),
+                               organ_id=organ_id, page=result.page, selected=selected,
+                               detail_page=detail_page, detail_pages=len(pages))
+        embed = BuffText.collection(result, False)
+        embed.title = '✨ Эффекты организации'
+        if not result.items:
+            embed.description = 'У организации пока нет активных эффектов.'
+        return self.screen('Список изменился. Выберите эффект ещё раз.' if selected else None,
+                           'buffs', embed=embed, organ_id=organ_id, entries=result.items,
+                           page=result.page, max_page=result.pages)
 
     async def member(self, user_id=None, organ_id=None, page=0, *, profile_context=None):
         data = await self.logic.member(user_id)
@@ -130,6 +180,147 @@ class OrganService(BotService):
         answer = await self.member(user_id, organ_id)
         answer.content = self.text.results['titul_redact']
         return answer
+
+    async def quest(self, organ_id):
+        data = await self.logic.quest()
+        if data.organ_id != organ_id:
+            raise CoreError(self.text.changed)
+        return self.screen(None, 'quest', embed=self.text.quest(data), organ_id=organ_id)
+
+    async def warehouses(self, organ_id, page=0):
+        data = await self.logic.info(organ_id)
+        if not data.for_buttons or not data.for_buttons.is_member or data.for_buttons.organ_id != organ_id:
+            raise CoreError(self.text.changed)
+        warehouses = list(await self.logic.warehouses())
+        pages = max(1, (len(warehouses) + 24) // 25)
+        page = min(max(page, 0), pages - 1)
+        return self.screen(None, 'warehouses', embed=self.text.panel('📦 Склады', 'Выберите склад.' if warehouses else 'Складов пока нет.'),
+                           organ_id=organ_id, warehouses=warehouses[page * 25:(page + 1) * 25],
+                           page=page, max_page=pages, can_manage=data.for_buttons.is_manage_warehouse)
+
+    async def warehouse_context(self, organ_id, warehouse_id):
+        data = await self.logic.info(organ_id)
+        permissions = data.for_buttons
+        if not permissions or not permissions.is_member or permissions.organ_id != organ_id:
+            raise CoreError(self.text.changed)
+        warehouses = await self.logic.warehouses()
+        warehouse = next((w for w in warehouses if w.id == warehouse_id), None)
+        if not warehouse:
+            raise CoreError('Склад недоступен.')
+        return warehouse, permissions, warehouses
+
+    async def warehouse(self, organ_id, warehouse_id, page=0):
+        warehouse, permissions, _ = await self.warehouse_context(organ_id, warehouse_id)
+        contents = await self.logic.warehouse_contents(warehouse_id, page) if warehouse.permissions.view else None
+        return self.screen(None, 'warehouse', embed=self.text.warehouse(warehouse, contents),
+                           organ_id=organ_id, warehouse=warehouse, page=page,
+                           max_page=contents.page.max if contents else 0,
+                           items=contents.items if contents else [], can_access=permissions.is_manage_warehouse_access)
+
+    async def warehouse_inventory(self, organ_id, warehouse_id, page=0):
+        warehouse, _, _ = await self.warehouse_context(organ_id, warehouse_id)
+        if not warehouse.permissions.deposit:
+            raise CoreError('У вас нет права пополнять склад.')
+        data = await self.logic.warehouse_inventory(page)
+        items = [i for i in data.items if i.parameters.transferable and i.parameters.warehouse_deposit_allowed]
+        text = 'Выберите предмет для переноса.' if items else 'На этой странице нет предметов для переноса.'
+        return self.screen(None, 'warehouse_inventory', embed=self.text.panel('🎒 Инвентарь', text),
+                           organ_id=organ_id, warehouse_id=warehouse_id, items=items,
+                           page=page, max_page=data.page.max if data.page else 0)
+
+    async def warehouse_destinations(self, organ_id, warehouse_id, item, page=0):
+        warehouse, _, warehouses = await self.warehouse_context(organ_id, warehouse_id)
+        if not warehouse.permissions.withdraw:
+            raise CoreError('У вас нет права забирать предметы.')
+        targets = []
+        if item.parameters.transferable and item.parameters.warehouse_deposit_allowed:
+            targets = [w for w in warehouses if w.id != warehouse_id and w.permissions.deposit]
+        pages = max(1, (len(targets) + 23) // 24)
+        page = min(page, pages - 1)
+        return self.screen(None, 'warehouse_destinations', embed=self.text.panel('📦 Перенос предметов',
+                           f'{self.text.item_label(item)}\n\nКуда перенести предмет?'),
+                           organ_id=organ_id, warehouse_id=warehouse_id, item=item, page=page, max_page=pages,
+                           targets=targets[page * 24:(page + 1) * 24])
+
+    async def warehouse_create(self, organ_id, name):
+        data = await self.logic.info(organ_id)
+        if not data.for_buttons or data.for_buttons.organ_id != organ_id or not data.for_buttons.is_manage_warehouse:
+            raise CoreError(self.text.changed)
+        warehouse = await self.logic.warehouse_create(name)
+        return await self.warehouse(organ_id, warehouse.id)
+
+    async def warehouse_rename(self, organ_id, warehouse_id, name):
+        await self.logic.warehouse_rename(warehouse_id, name)
+        return await self.warehouse(organ_id, warehouse_id)
+
+    async def warehouse_delete(self, organ_id, warehouse_id):
+        await self.logic.warehouse_delete(warehouse_id)
+        return await self.warehouses(organ_id)
+
+    async def warehouse_transfer_review(self, organ_id, warehouse_id, item_id, quantity, source, target):
+        _, _, warehouses = await self.warehouse_context(organ_id, warehouse_id)
+        if warehouse_id not in (source, target):
+            raise CoreError('Выберите текущий склад для отправки или получения предметов.')
+        names = {None: 'Инвентарь'}
+        for w in warehouses:
+            names[w.id] = w.name
+        if source not in names or target not in names:
+            raise CoreError('Склад недоступен.')
+        if any((w.id == source and not w.permissions.withdraw) or (w.id == target and not w.permissions.deposit)
+               for w in warehouses):
+            raise CoreError('У вас нет права на этот перенос.')
+        return self.screen(None, 'warehouse_transfer', embed=self.text.transfer(item_id, quantity, names[source], names[target]),
+                           organ_id=organ_id, warehouse_id=warehouse_id, transfer=(item_id, quantity, source, target))
+
+    async def warehouse_transfer(self, organ_id, warehouse_id, item_id, quantity, source, target):
+        await self.logic.warehouse_transfer(item_id, quantity, source, target)
+        return self.screen('✅ Предметы перенесены.', 'warehouse_done',
+                           organ_id=organ_id, warehouse_id=warehouse_id)
+
+    async def warehouse_settings(self, organ_id, warehouse_id, changes=None, reset=False):
+        warehouse, permissions, _ = await self.warehouse_context(organ_id, warehouse_id)
+        if not permissions.is_manage_warehouse_access:
+            raise CoreError('У вас нет права изменять настройки склада.')
+        if reset:
+            await self.logic.warehouse_reset(warehouse_id)
+        elif changes:
+            await self.logic.warehouse_settings_redact(warehouse_id, changes)
+        values = (await self.logic.warehouse_settings_values(warehouse_id)).values
+        return self.screen(None, 'warehouse_settings', embed=self.text.warehouse_settings(warehouse, values),
+                           organ_id=organ_id, warehouse_id=warehouse_id, values=values)
+
+    async def warehouse_description(self, organ_id, warehouse_id, description):
+        return await self.warehouse_settings(organ_id, warehouse_id, {'description': description or None})
+
+    async def warehouse_members(self, organ_id, warehouse_id, page=0):
+        data = await self.logic.info_members(organ_id, page)
+        users = [entry.purpose or entry.user for entry in data.members]
+        users = [user for user in users if user.user_id != self.logic.user_id]
+        return self.screen(None, 'warehouse_members', embed=self.text.panel('👥 Права участников', 'Выберите участника.'),
+                           organ_id=organ_id, warehouse_id=warehouse_id, users=users,
+                           page=data.page.number, max_page=data.page.max)
+
+    async def warehouse_access(self, organ_id, warehouse_id, user_id, key=None):
+        warehouse, permissions, _ = await self.warehouse_context(organ_id, warehouse_id)
+        if not permissions.is_manage_warehouse_access:
+            raise CoreError('У вас нет права изменять доступ к складу.')
+        member = await self.logic.member(user_id)
+        user = member.purpose or member.user
+        values = (await self.logic.warehouse_access(warehouse_id, user_id)).model_dump()
+        if key:
+            values[key] = {None: True, True: False, False: None}[values[key]]
+            await self.logic.warehouse_access_replace(warehouse_id, user_id, values)
+        return self.screen(None, 'warehouse_access', embed=self.text.warehouse_access(warehouse, user, values),
+                           organ_id=organ_id, warehouse_id=warehouse_id, user_id=user_id)
+
+    async def quest_ranking(self, organ_id, weeks_ago=0, page=0):
+        current = await self.logic.quest()
+        if current.organ_id != organ_id:
+            raise CoreError(self.text.changed)
+        data = await self.logic.quest_ranking(weeks_ago, page)
+        return self.screen(None, 'quest_ranking', embed=self.text.quest_ranking(data),
+                           organ_id=organ_id, weeks_ago=weeks_ago, page=page,
+                           max_page=data.page.max if data else 0)
 
     async def chronicle(self, organ_id, page=0, event_type=None):
         data = await self.logic.chronicle(organ_id, page, event_type)
