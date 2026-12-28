@@ -5,7 +5,7 @@ from types import SimpleNamespace as N
 from unittest.mock import AsyncMock, Mock
 
 from app.core.schemas import Question, QuestionAnswer, SettingGroupValidate, SettingParametrValidate
-from app.ds.modal.settings import ParameterModal, ScopeJsonModal
+from app.ds.modal.settings import ScopeGroupModal, ScopeJsonModal
 from app.ds.text.duration import duration_info
 from app.ds.view.question import QuestionView
 from app.exception.base import PermissionError
@@ -60,6 +60,26 @@ class DiscordParityTests(unittest.IsolatedAsyncioTestCase):
                     self.assertTrue(button.custom_id)
                     self.assertNotIn(button.custom_id, ids)
                     ids.add(button.custom_id)
+
+    async def test_ai_menu_has_ticket_actions(self):
+        service = LLMChatService(self.user, user_id=7)
+        view = service.menu().view
+        controls = {item.custom_id: item.label for item in view.children}
+        self.assertEqual(controls['ai:shop'], 'Купить билет')
+        self.assertEqual(controls['ai:inventory'], 'Использовать билет')
+        self.assertEqual(controls['ai:limit'], 'Мой лимит')
+
+    async def test_my_questions_select_opens_question_and_keeps_page(self):
+        questions = [N(question_id=17, body='Первый вопрос'), N(question_id=23, body='Второй вопрос')]
+        view = QuestionView(QuestionService, 42, screen='mine', questions=questions, page=2, pages=4)
+        view.servise = N(detail=Mock(return_value='answer'))
+        view.answer = AsyncMock()
+        select = next(item for item in view.children if item.custom_id == 'quiz:select_question')
+        self.assertEqual([option.label for option in select.options], ['Первый вопрос', 'Второй вопрос'])
+        await select.callback(N(data={'values': ['23']}))
+        view.servise.detail.assert_called_once_with(questions[1], 2)
+        empty = QuestionView(QuestionService, 42, screen='mine', questions=[], page=0, pages=1)
+        self.assertNotIn('quiz:select_question', [item.custom_id for item in empty.children])
 
     async def test_newspaper_button_opens_search_form(self):
         from app.service.news_paper import NewsPaperService
@@ -148,11 +168,12 @@ class DiscordParityTests(unittest.IsolatedAsyncioTestCase):
         service = SettingsService(self.user, user_id=7)
         service.logic.load = AsyncMock(return_value=N(settings=N(groups=[group])))
         service.logic.save = AsyncMock()
-        view = (await service.show('news_paper', 5, 'main')).view
-        modal = ParameterModal(view, group, view.snapshot)
+        view = (await service.show('news_paper', 5)).view
+        snapshot = await service.load_settings('news_paper', 5)
+        modal = ScopeGroupModal(view, group, snapshot)
         modal.submitted = {'name': {'value': 'Новое'}}
         self.assertEqual(modal.changes(), {'name': 'Новое'})
-        self.assertIn('Тест', ScopeJsonModal(view).field.value)
+        self.assertIn('Тест', ScopeJsonModal(view, snapshot).fields[0]['component']['value'])
         await service.save('news_paper', 5, modal.changes())
         service.logic.save.assert_awaited_once_with('news_paper', 5, {'name': 'Новое'})
         parameter.is_redact = False
@@ -175,7 +196,7 @@ class DiscordParityTests(unittest.IsolatedAsyncioTestCase):
         answer = service.page(['Первая', 'Вторая'], 1, True)
         self.assertEqual(answer.embed.description, 'Вторая')
         self.assertTrue(answer.view.help_only)
-        self.assertEqual(len(answer.view.to_components()), 3)
+        self.assertEqual(len(answer.view.to_components()), 4)
 
     def test_duration(self):
         self.assertIn('183607 секунд', duration_info('2d3h7s'))

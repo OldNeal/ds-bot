@@ -14,21 +14,31 @@ class SettingsService(BotService):
     IKB: SettingsIKB
     text = SettingsText
 
-    async def show(self, scope, target_id=None, group=None, page=0, confirm=False) -> Answer:
-        snapshot = SettingsSnapshot(await self.logic.load(scope, target_id))
-        groups = [g for g in snapshot.data.settings.groups if snapshot.editable_parameters(g)]
-        selected = next((g for g in groups if g.tag == group), None)
-        options = snapshot.editable_parameters(selected) if selected else groups
-        page = min(page, max(0, (len(options) - 1) // 10))
-        visible = options[page * 10:page * 10 + 10]
-        return Answer(
-            embed=self.text.render(scope, selected, visible, confirm),
-            view=self.IKB.show(
-                scope=scope, target=target_id, group=selected, options=visible, snapshot=snapshot,
-                page=page, pages=(len(options) + 9) // 10, confirm=confirm,
-            ),
-            ephemeral=True,
-        )
+    async def load_settings(self, scope, target):
+        return SettingsSnapshot(await self.logic.load(scope, target))
+
+    def settings_view(self, scope, target, snapshot, expires_at=None):
+        return self.IKB.show(scope=scope, target=target, snapshot=snapshot, expires_at=expires_at)
+
+    async def show(self, scope, target_id=None) -> Answer:
+        snapshot = await self.load_settings(scope, target_id)
+        return Answer(content=f'⚙️ {self.text.titles[scope]}',
+                      view=self.settings_view(scope, target_id, snapshot), ephemeral=True)
+
+    async def reset_selected(self, scope, target, groups, tags, reset_all):
+        if reset_all:
+            await self.logic.reset(scope, target)
+            return
+        snapshot = await self.load_settings(scope, target)
+        group_by_tag = {group.tag: group for group in snapshot.data.settings.groups}
+        if any(group not in group_by_tag for group in groups) or any(tag not in snapshot.parameters for tag in tags):
+            raise UserSettingsEditorExpiredError()
+        grouped_tags = {parameter.tag for group in groups for parameter in group_by_tag[group].parametrs}
+        for group in groups:
+            await self.logic.reset(scope, target, group=group)
+        for tag in tags:
+            if tag not in grouped_tags:
+                await self.logic.reset(scope, target, tag=tag)
 
     async def save(self, scope, target, changes):
         snapshot = SettingsSnapshot(await self.logic.load(scope, target))

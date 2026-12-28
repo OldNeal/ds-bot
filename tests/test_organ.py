@@ -1,6 +1,6 @@
 import unittest
 from types import SimpleNamespace as N
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 from app.ds.modal.organ import OrganModal
 from app.ds.view.organ import OrganView
@@ -18,6 +18,28 @@ def permissions(**values):
 
 
 class OrganTests(unittest.IsolatedAsyncioTestCase):
+    async def test_profile_member_button_and_return_context(self):
+        from app.service.info import InfoService
+
+        service = object.__new__(InfoService)
+        service.ds_id = 123
+        service.logic = N(user_id=9)
+        service.text = N(render=Mock(return_value=None))
+        data = N(user=N(user_id=9), purpose=N(user_id=42), member=N())
+        profile = service.card(data)
+        self.assertIn('info:member', [item.custom_id for item in profile.view.children])
+        data.member = None
+        self.assertNotIn('info:member', [item.custom_id for item in service.card(data).view.children])
+
+        member_data = N(user=N(user_id=9), purpose=N(user_id=42), member=N(organ_id=7),
+                        for_buttons=permissions(organ_id=8))
+        view = OrganView(OrganService, 123, mode='member', data=member_data,
+                         profile_context=(None, None, None))
+        self.assertIn('Главная карточка', [item.label for item in view.children])
+        view.member_profile = AsyncMock()
+        await view.member_back(N())
+        view.member_profile.assert_awaited_once()
+
     def service(self):
         service = object.__new__(OrganService)
         service.ds_id = 123

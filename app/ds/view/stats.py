@@ -30,7 +30,7 @@ class StatsView(BaseView):
             self.add_item(select)
         if screen == 'paths':
             self.add_button_page(self.change_page, page, max_page, row=1)
-        search = Button(label='Поиск пути' if screen == 'all' else 'Поискать ещё раз',
+        search = Button(label='Статистика путей' if screen == 'all' else 'Поискать ещё раз',
                         emoji='🔍', custom_id='stats:search', row=2)
         search.callback = self.search
         self.add_item(search)

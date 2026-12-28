@@ -61,9 +61,10 @@ class OrganService(BotService):
         data = await self.logic.info_description(organ_id)
         return self.screen(None, 'back_info', embed=self.text.description(data), organ_id=data.id)
 
-    async def member(self, user_id=None, organ_id=None, page=0):
+    async def member(self, user_id=None, organ_id=None, page=0, *, profile_context=None):
         data = await self.logic.member(user_id)
-        return self.screen(None, 'member', embed=self.text.member(data), data=data, organ_id=organ_id, page=page)
+        return self.screen(None, 'member', embed=self.text.member(data), data=data, organ_id=organ_id, page=page,
+                           profile_context=profile_context)
 
     async def create(self, name):
         data = await self.logic.create(name)

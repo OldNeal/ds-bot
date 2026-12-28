@@ -24,15 +24,15 @@ class MenuView(BaseView):
         sections = (
             ('profile', 'Аккаунт', '👤', 0, UserService, UserService.show_profile, ()),
             ('achievements', 'Достижения', '🏆', 0, AchievementService, AchievementService.collection, (0, True)),
-            ('users', 'Пользователи', '👥', 0, UserService, UserService.show_users, ()),
-            ('items', 'Предметы', '📦', 1, ItemService, ItemService.show_list, ('items',)),
+            ('items', 'Предметы', '📦', 0, ItemService, ItemService.show_list, ('items',)),
             ('shop', 'Магазин', '🛒', 1, ShopService, ShopService.show, ()),
-            ('stats', 'Статистика', '📊', 2, StatsService, StatsService.all, ()),
-            ('help', 'Справка', '❔', 2, HelpService, HelpService.main, ()),
-            ('organ', 'Организации', '🏛️', 3, OrganService, OrganService.menu, ()),
-            ('newspaper', 'Газеты', '📰', 3, NewsPaperService, NewsPaperService.menu, ()),
-            ('question', 'Викторина', '📯', 3, QuestionService, QuestionService.menu, ()),
+            ('organ', 'Организации', '🏛️', 1, OrganService, OrganService.menu, ()),
+            ('newspaper', 'Газеты', '📰', 2, NewsPaperService, NewsPaperService.menu, ()),
+            ('question', 'Викторина', '📯', 2, QuestionService, QuestionService.menu, ()),
+            ('users', 'Пользователи', '👥', 3, UserService, UserService.show_users, ()),
+            ('stats', 'Статистика', '📊', 3, StatsService, StatsService.all, ()),
             ('ai', 'Спросить ИИ', '🤖', 4, LLMChatService, LLMChatService.menu, ()),
+            ('help', 'Справка', '❔', 4, HelpService, HelpService.main, ()),
         )
         if show_chat:
             sections += (('chat', 'Сервер', '💬', 4, ChatService, ChatService.menu, ()),)

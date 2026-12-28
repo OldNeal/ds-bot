@@ -39,6 +39,19 @@ class InfoService(BaseService):
         user_id = (data.purpose or data.user).user_id
         view = BeyonderIKB(BeyonderService, self.ds_id).card_link(user_id, beyonder_list_context)
         add_profile_button(view, user_id, platform, list_context)
+        if data.member:
+            async def open_member(interaction: Interaction):
+                from app.service.organ import OrganService
+
+                await interaction.response.defer(invisible=True)
+                service = await OrganService.from_discord(interaction.user, interaction.guild)
+                await view.answer(interaction, service.member(
+                    user_id, profile_context=(platform, list_context, beyonder_list_context),
+                ))
+
+            member = Button(label='Участник', emoji='🏛️', row=0, custom_id='info:member')
+            member.callback = open_member
+            view.add_item(member)
         if user_id == self.logic.user_id:
             inventory = Button(label='Инвентарь', emoji='🎒', row=1)
             inventory.callback = self.open_inventory

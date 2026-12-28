@@ -32,7 +32,6 @@ class OrganView(BaseView):
             self.button('Поиск', self.search_modal, 1, emoji='🔍')
             self.button('Создать организацию', self.create_modal, 1, emoji='➕')
             self.button('Топ по участникам', self.top, 2, emoji='🏆')
-            self.button('Топ по возрасту', self.top_days, 2, emoji='⏳')
             self.button('В главное меню', self.main_menu, 3, emoji='↩️')
         elif mode == 'info':
             data = kwargs['data']
@@ -91,6 +90,7 @@ class OrganView(BaseView):
                     self.button('Исключить', self.kick_confirm, 2, emoji='🚪', style=ButtonStyle.danger)
             if data.member and data.member.organ_id:
                 self.button('Организация', self.member_organ, 3, emoji='🏛️')
+            self.button('Главная карточка', self.member_profile, 3, emoji='🪪')
             self.button('Назад', self.member_back, 3, emoji='↩️')
         elif mode == 'confirm':
             self.add_confirmation(
@@ -247,8 +247,19 @@ class OrganView(BaseView):
     async def member_organ(self, interaction):
         await self.answer(interaction, self.servise.info(self.state['data'].member.organ_id))
 
+    async def member_profile(self, interaction):
+        from app.service.info import InfoService
+
+        context = self.state.get('profile_context') or (None, None, None)
+        service = await InfoService.from_discord(interaction.user, interaction.guild)
+        await self.answer(interaction, service.info_by_user_id(
+            self.user_id, context[0], context[1], beyonder_list_context=context[2],
+        ))
+
     async def member_back(self, interaction):
-        if self.state.get('organ_id'):
+        if self.state.get('profile_context') is not None:
+            await self.member_profile(interaction)
+        elif self.state.get('organ_id'):
             await self.answer(interaction, self.servise.info_members(self.state['organ_id'], self.state['page']))
         else:
             await self.answer(interaction, self.servise.menu())

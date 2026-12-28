@@ -10,18 +10,18 @@ class HelpView(BaseView):
     def add_items(self, *, screen, title=None, pages=None, page=0, settings_options=None):
         if screen == 'main':
             self.add_action('commands', 'Список команд', '🕹️', 0)
-            self.add_action('beyonder_system', 'Система потусторонних', '⚗️', 0)
-            self.add_action('madness_help', 'Безумие', '🌀', 0)
-            self.add_action('settings_help', 'Настройки', '⚙️', 1)
-            self.add_action('ask', 'Спросить ИИ о командах', '🤖', 1)
+            self.add_action('settings_help', 'Параметры настроек', '⚙️', 0)
+            self.add_action('beyonder_system', 'Система потусторонних', '⚗️', 1)
+            self.add_action('madness_help', 'Безумие', '🌀', 1)
             settings = self.service_cls.settings
             for label, emoji, url, row in (
-                ('Руководство', '📖', settings.docs_url, 2),
+                ('Гайд на бота', '📖', settings.docs_url, 2),
                 ('Газета Старого Нила', '📰', settings.news_url, 2),
                 ('Политика конфиденциальности', '🔒', settings.privacy_url, 3),
                 ('Пользовательское соглашение', '📄', settings.terms_url, 3),
             ):
                 self.add_item(Button(label=label, emoji=emoji, url=url, row=row, style=ButtonStyle.link))
+            self.add_action('ask', 'Спросить ИИ', '🤖', 4)
             self.add_action('back_to_menu', 'В главное меню', '↩️', 4)
             return
 

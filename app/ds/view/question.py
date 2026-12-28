@@ -2,7 +2,8 @@ import asyncio
 from functools import partial
 from time import monotonic
 
-from discord import ButtonStyle, HTTPException
+from discord import ButtonStyle, HTTPException, SelectOption
+from discord.ui import Select
 
 from app.ds.text.question import QuestionText
 
@@ -32,8 +33,17 @@ class QuestionView(BaseView):
             self.button('К моим вопросам', 'mine', 1, page, emoji='↩️')
         else:
             if screen == 'mine':
-                for i, item in enumerate(questions, 1):
-                    self.button(str(i), 'detail', 0, item, page, key=item.question_id)
+                self.questions = {str(item.question_id): item for item in questions}
+                if self.questions:
+                    select = Select(
+                        placeholder='📝 Выберите вопрос', custom_id='quiz:select_question', row=0,
+                        options=[SelectOption(
+                            label=(' '.join(item.body.split()) or 'Вопрос без текста')[:100],
+                            value=str(item.question_id), emoji='📝',
+                        ) for item in questions],
+                    )
+                    select.callback = self.select_question
+                    self.add_item(select)
                 self.add_button_page(self.navigate, page, pages, row=1)
             self.button('К викторине', 'menu', 2, emoji='↩️')
 
@@ -49,6 +59,10 @@ class QuestionView(BaseView):
 
     async def navigate(self, interaction):
         await self.answer(interaction, self.servise.mine(self.parse_page(interaction.custom_id)))
+
+    async def select_question(self, interaction):
+        question = self.questions[interaction.data['values'][0]]
+        await self.answer(interaction, self.servise.detail(question, self.page))
 
     async def open(self, action, args, interaction):
         await interaction.response.defer(invisible=True)
