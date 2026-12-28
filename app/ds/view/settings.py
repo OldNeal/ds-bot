@@ -7,6 +7,8 @@ from discord.ui import Select
 from app.ds.view.base import BaseView
 from app.exception.user import UserSettingsEditorExpiredError
 
+MODAL_PAGE_SIZE = 5
+
 
 class SettingsView(BaseView):
     def add_items(self, scope, target, snapshot, expires_at=None):
@@ -14,10 +16,14 @@ class SettingsView(BaseView):
         self.expires_at = expires_at if expires_at is not None else monotonic() + 600
         self.timeout = max(0, self.expires_at - monotonic())
         self.lock = Lock()
-        options = [
-            SelectOption(label=group.name[:100], emoji='⚙️', value=f'group:{group.tag}')
-            for group in snapshot.data.settings.groups if snapshot.editable_parameters(group)
-        ]
+        options = []
+        for group in snapshot.data.settings.groups:
+            count = len(snapshot.editable_parameters(group))
+            pages = (count + MODAL_PAGE_SIZE - 1) // MODAL_PAGE_SIZE
+            for page in range(pages):
+                suffix = f' · {page + 1}/{pages}' if pages > 1 else ''
+                options.append(SelectOption(label=group.name[:100 - len(suffix)] + suffix,
+                                            emoji='⚙️', value=f'group:{group.tag}:{page}'))
         options.append(SelectOption(label='JSON', emoji='📄', value='json'))
         select = Select(placeholder='⚙️ Выберите группу настроек', options=options, row=0,
                         custom_id='settings:group')
@@ -38,16 +44,21 @@ class SettingsView(BaseView):
             if selected == 'json':
                 modal = ScopeJsonModal(self, snapshot)
             else:
+                group_tag, _, page_text = selected.removeprefix('group:').rpartition(':')
                 group = next((g for g in snapshot.data.settings.groups
-                              if g.tag == selected.removeprefix('group:')), None)
-                if group is None or not snapshot.editable_parameters(group):
+                              if g.tag == group_tag), None)
+                if group is None or not page_text.isdecimal():
                     raise UserSettingsEditorExpiredError()
-                modal = ScopeGroupModal(self, group, snapshot)
+                start = int(page_text) * MODAL_PAGE_SIZE
+                parameters = snapshot.editable_parameters(group)[start:start + MODAL_PAGE_SIZE]
+                if not parameters:
+                    raise UserSettingsEditorExpiredError()
+                modal = ScopeGroupModal(self, group.model_copy(update={'parametrs': parameters}), snapshot)
             replacement = self.servise.settings_view(self.scope, self.target, snapshot, self.expires_at)
             replacement.lock = self.lock
             modal.view = replacement
             await interaction.response.send_modal(modal)
-            await interaction.message.edit(view=replacement)
+            await interaction.edit_original_response(view=replacement)
             self.stop()
 
     async def open_reset(self, interaction):
