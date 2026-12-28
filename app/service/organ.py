@@ -18,10 +18,49 @@ class OrganService(BotService):
     async def recruitment(self, kind, scope, page=0):
         data = await getattr(self.logic, f'{kind}_list')(scope, page)
         entries = data.invitations if kind == 'invitation' else data.applications
+        can_create = False
+        if (kind, scope) in (('application', 'outgoing'), ('invitation', 'organization')):
+            permissions = await self.logic.organ_permissions()
+            if kind == 'application':
+                can_create = not permissions or not permissions.is_member
+            else:
+                can_create = bool(permissions and permissions.is_invite and permissions.is_organ_invitation_list)
         return self.screen(None, 'recruitment', embed=self.text.recruitment_list(kind, scope, entries),
-                           kind=kind, scope=scope, entries=entries, page=data.page.number, max_page=data.page.max)
+                           kind=kind, scope=scope, entries=entries, page=data.page.number, max_page=data.page.max,
+                           can_create=can_create)
 
-    async def recruitment_create(self, kind, target):
+    async def recruitment_choices(self, kind, page=0, criteria=None):
+        from app.service.user import UserService
+
+        criteria = criteria or {}
+        permissions = await self.logic.organ_permissions()
+        if kind == 'invitation':
+            if not permissions or not permissions.is_invite or not permissions.is_organ_invitation_list:
+                raise CoreError('У вас нет права приглашать в организацию.')
+            users = UserService(self.user, self.guild, user_id=self.logic.user_id)
+            data = await users.users(page, criteria, without_organ=True)
+            return self.screen(None, 'recruitment_choices', embed=users.text.users(data, bool(criteria)),
+                               kind=kind, entries=data.users, page=data.page.number,
+                               max_page=data.page.max, criteria=criteria)
+        if permissions and permissions.is_member:
+            raise CoreError('Вы уже состоите в организации.')
+        value = criteria.get('name')
+        if value:
+            data = await self.logic.search(value, page, applications_only=True)
+        else:
+            data = await self.logic.list(page, applications_only=True)
+        page = data.page.number
+        max_page = data.page.max
+        return self.screen(None, 'recruitment_choices',
+                           embed=self.text.organs(data, 'search' if value else 'applications', value, page, max_page),
+                           kind=kind, entries=data.organs, page=page, max_page=max_page, criteria=criteria)
+
+    async def recruitment_search_organs(self, value):
+        if not value:
+            raise CoreError('Введите название организации.')
+        return await self.recruitment_choices('application', criteria={'name': value})
+
+    async def recruitment_create(self, kind, target, *, choice_context=None, organ_back=None):
         try:
             target = int(target)
         except ValueError:
@@ -29,11 +68,21 @@ class OrganService(BotService):
         if not 1 <= target <= 2_147_483_647:
             raise CoreError('Проверьте ID.')
         text = f'📨 Пригласить игрока ID {target}?' if kind == 'invitation' else f'📝 Подать заявку в организацию №{target}?'
-        return self.screen(text, 'recruitment_create', kind=kind, target=target)
+        return self.screen(text, 'recruitment_create', kind=kind, target=target,
+                           choice_context=choice_context, organ_back=organ_back)
 
-    async def recruitment_send(self, kind, target):
+    async def recruitment_send(self, kind, target, *, choice_context=None, organ_back=None):
         await getattr(self.logic, f'{kind}_create')(target)
         text = '✅ Приглашение отправлено.' if kind == 'invitation' else '✅ Заявка отправлена.'
+        if choice_context is not None:
+            answer = await self.recruitment(kind, 'organization' if kind == 'invitation' else 'outgoing')
+            answer.content = text
+            return answer
+        if organ_back is not None:
+            organ_id, back = organ_back
+            answer = await self.info(organ_id, back=back)
+            answer.content = text
+            return answer
         return self.screen(text, 'recruitment_back')
 
     async def recruitment_action(self, kind, scope, token, action):

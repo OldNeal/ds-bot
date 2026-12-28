@@ -176,11 +176,11 @@ class UserService(BotService):
             raise UserAccountNotFoundError()
         return user
 
-    async def users(self, page: int, criteria: dict[str, int | str]):
-        data = await self.logic.users(page, **criteria)
+    async def users(self, page: int, criteria: dict[str, int | str], *, without_organ: bool = False):
+        data = await self.logic.users(page, without_organ=without_organ, **criteria)
         last_page = max(0, data.page.max - 1)
         if page > last_page:
-            data = await self.logic.users(last_page, **criteria)
+            data = await self.logic.users(last_page, without_organ=without_organ, **criteria)
         return data
 
     @staticmethod

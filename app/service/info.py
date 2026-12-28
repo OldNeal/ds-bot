@@ -5,6 +5,7 @@ from app.core.schemas import AnswerProfileInfo
 from app.ds.buttons.beyonder import BeyonderIKB
 from app.ds.text.info import InfoText
 from app.ds.view.achievement import add_achievement_button
+from app.ds.view.info import InfoInvitationView
 from app.ds.view.user import add_profile_button
 from app.service.user import UserListContext
 from app.logic.info import InfoLogic
@@ -20,18 +21,18 @@ class InfoService(BaseService):
     text: type[InfoText] = InfoText
 
     async def info(self, ds_id: int | None = None) -> Answer:
-        return self.card(await self.logic.info(ds_id))
+        return await self.card(await self.logic.info(ds_id))
 
     async def info_by_user_id(
         self, user_id: int, platform: str | None = None, list_context: UserListContext | None = None,
         *, beyonder_list_context=None,
     ) -> Answer:
         data = await self.logic.info_by_user_id(user_id)
-        return self.card(
+        return await self.card(
             data, platform=platform, list_context=list_context, beyonder_list_context=beyonder_list_context,
         )
 
-    def card(
+    async def card(
         self, data: AnswerProfileInfo, *, platform: str | None = None,
         list_context: UserListContext | None = None,
         beyonder_list_context=None,
@@ -52,6 +53,22 @@ class InfoService(BaseService):
             member = Button(label='Участник', emoji='🏛️', row=0, custom_id='info:member')
             member.callback = open_member
             view.add_item(member)
+        elif user_id != self.logic.user_id:
+            permissions = await self.logic.organ_permissions()
+            if permissions and permissions.is_invite:
+                async def invite(interaction: Interaction):
+                    confirm = InfoInvitationView(
+                        InfoService, self.ds_id, user_id=user_id, platform=platform,
+                        list_context=list_context, beyonder_list_context=beyonder_list_context,
+                    )
+                    await view.answer(interaction, Answer(
+                        content=f'📨 Пригласить игрока ID {user_id} в организацию?',
+                        view=confirm, ephemeral=True,
+                    ))
+
+                invitation = Button(label='Пригласить в организацию', emoji='📨', row=1, custom_id='info:invite')
+                invitation.callback = invite
+                view.add_item(invitation)
         if user_id == self.logic.user_id:
             inventory = Button(label='Инвентарь', emoji='🎒', row=1)
             inventory.callback = self.open_inventory

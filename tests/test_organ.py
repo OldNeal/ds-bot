@@ -23,13 +23,20 @@ class OrganTests(unittest.IsolatedAsyncioTestCase):
 
         service = object.__new__(InfoService)
         service.ds_id = 123
-        service.logic = N(user_id=9)
+        service.logic = N(user_id=9, organ_permissions=AsyncMock(return_value=permissions(is_invite=True)))
         service.text = N(render=Mock(return_value=None))
         data = N(user=N(user_id=9), purpose=N(user_id=42), member=N())
-        profile = service.card(data)
+        profile = await service.card(data)
         self.assertIn('info:member', [item.custom_id for item in profile.view.children])
+        service.logic.organ_permissions.assert_not_awaited()
         data.member = None
-        self.assertNotIn('info:member', [item.custom_id for item in service.card(data).view.children])
+        profile = await service.card(data)
+        buttons = [item.custom_id for item in profile.view.children]
+        self.assertNotIn('info:member', buttons)
+        self.assertIn('info:invite', buttons)
+        service.logic.organ_permissions.return_value = None
+        profile = await service.card(data)
+        self.assertNotIn('info:invite', [item.custom_id for item in profile.view.children])
 
         member_data = N(user=N(user_id=9), purpose=N(user_id=42), member=N(organ_id=7),
                         for_buttons=permissions(organ_id=8))

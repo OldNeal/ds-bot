@@ -40,15 +40,27 @@ class UserSearchModal(BaseModal[UserService]):
             if (component := field.get('component'))
         }
 
-    async def submit(self, interaction: Interaction, service: UserService):
+    def criteria(self):
         criteria = {
-            field: service.search_value(field, value)
+            field: UserService.search_value(field, value)
             for field in SEARCH_FIELDS
             if (value := self.values.get(field, '').strip())
         }
         if not criteria:
             raise UserSearchEmptyError()
-        await self.answer(interaction, await service.show_users(criteria=criteria))
+        return criteria
+
+    async def submit(self, interaction: Interaction, service: UserService):
+        await self.answer(interaction, await service.show_users(criteria=self.criteria()))
+
+
+class RecruitmentUserSearchModal(UserSearchModal):
+    def __init__(self, view):
+        super().__init__(view.ds_id, view.state['criteria'])
+        self.service_cls = view.service_cls
+
+    async def submit(self, interaction: Interaction, service):
+        await self.answer(interaction, await service.recruitment_choices('invitation', criteria=self.criteria()))
 
 
 class SettingsModal(BaseModal[UserService]):

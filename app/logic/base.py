@@ -32,6 +32,14 @@ class BaseLogic:
             headers['user_id'] = str(user_id)
         self.client = DiscordContextClient(type(self).core_client, headers)
 
+    async def organ_permissions(self) -> schemas.ForButtons | None:
+        result = await self.client.organ_info()
+        if isinstance(result, schemas.BaseExceptionResponse) and result.status_code == 458:
+            return None
+        if isinstance(result, schemas.AnswerOrganInfo):
+            return result.for_buttons
+        return result
+
     def request_headers(self, request_id: str | None) -> dict[str, str]:
         headers = {'platform': self.platform}
         if request_id:

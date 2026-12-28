@@ -77,6 +77,7 @@ class OrganText(BaseText):
     @classmethod
     def organs(cls, data, kind, value, page, max_page):
         title = {'search': '🔍 Поиск организаций', 'list': '📜 Все организации',
+                 'applications': '📝 Выберите организацию для подачи заявки',
                  'top': '🏆 Топ по участникам', 'top_days': '🏆 Топ по возрасту'}[kind]
         lines = []
         if kind == 'search':

@@ -63,11 +63,11 @@ class OrganLogic(BaseLogic):
     async def info_description(self, organ_id=None):
         return await self.client.organ_info_description(id=organ_id)
 
-    async def search(self, value, page=0):
-        return await self.client.organ_search(name=value, page=page)
+    async def search(self, value, page=0, *, applications_only=False):
+        return await self.client.organ_search(name=value, page=page, applications_only=applications_only)
 
-    async def list(self, page=0):
-        return await self.client.organ_list(page=page)
+    async def list(self, page=0, *, applications_only=False):
+        return await self.client.organ_list(page=page, applications_only=applications_only)
 
     async def top_members(self, page=0):
         return await self.client.organ_top_members(page=page)

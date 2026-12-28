@@ -7,6 +7,9 @@ from app.logic.utils import class_decor
 
 @class_decor
 class InfoLogic(BaseLogic):
+    async def invite(self, user_id: int):
+        return await self.client.organ_invitation_create(purpose_user_id=user_id)
+
     async def info(self, ds_id: int | None = None) -> AnswerProfileInfo:
         user_id = self.user_id
         if ds_id is not None and ds_id != self.ds_id:

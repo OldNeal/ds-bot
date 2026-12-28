@@ -5,6 +5,7 @@ from discord.ui import Select
 
 from app.ds.modal.organ import OrganModal, WarehouseTransferModal
 from app.ds.text.organ import EVENTS, OrganText
+from app.ds.text.user import UserText
 from app.ds.view.base import BaseView
 
 
@@ -80,7 +81,25 @@ class OrganView(BaseView):
                 options.append(SelectOption(label=f'{entry.organ_name} · ID {user}'[:100], value=token))
             self.select('Выберите запись', options, self.recruitment_selected, 0)
             self.add_button_page(self.recruitment_page, kwargs['page'], kwargs['max_page'], 1)
+            if kwargs.get('can_create'):
+                self.button('Создать заявку' if kind == 'application' else 'Пригласить игрока',
+                            self.recruitment_choose, 2, emoji='➕')
             self.button('Назад', self.menu, 2, emoji='↩️')
+        elif mode == 'recruitment_choices':
+            kind = kwargs['kind']
+            if kind == 'invitation':
+                options = [SelectOption(label=f'{u.emodzi or "👤"} {UserText.name(u)[:90]}',
+                                        value=str(u.user_id), description=f'ID {u.user_id}') for u in kwargs['entries']]
+            else:
+                options = [SelectOption(label=o.name[:100], value=str(o.id),
+                                        description=f'Участников: {o.member_counts}') for o in kwargs['entries']]
+            self.select('Выберите игрока' if kind == 'invitation' else 'Выберите организацию',
+                        options, self.recruitment_choice_selected, 0)
+            self.add_button_page(self.recruitment_choices_page, kwargs['page'], kwargs['max_page'], 1)
+            self.button('Поиск', self.recruitment_choices_search, 2, emoji='🔍')
+            if kwargs['criteria']:
+                self.button('Сбросить поиск', self.recruitment_choices_reset, 2, emoji='🔄')
+            self.button('Назад', self.recruitment_choices_back, 2, emoji='↩️')
         elif mode == 'recruitment_detail':
             kind, scope = kwargs['kind'], kwargs['scope']
             if scope == 'incoming' or (kind == 'application' and scope == 'organization'):
@@ -90,7 +109,7 @@ class OrganView(BaseView):
                 self.button('Отозвать', self.recruitment_revoke, 0, emoji='🗑️')
             self.button('Назад', self.recruitment_back, 1, emoji='↩️')
         elif mode == 'recruitment_create':
-            self.add_confirmation('organ:send', self.recruitment_send, self.menu)
+            self.add_confirmation('organ:send', self.recruitment_send, self.recruitment_create_cancel)
         elif mode == 'recruitment_confirm':
             self.add_confirmation('organ:recruitment', self.recruitment_confirm, self.recruitment_back)
         elif mode == 'recruitment_back':
@@ -271,13 +290,60 @@ class OrganView(BaseView):
         await interaction.response.send_modal(OrganModal(self, 'recruitment_create', 'ID игрока', ('invitation',)))
 
     async def apply(self, interaction):
-        await self.answer(interaction, self.servise.recruitment_create('application', str(self.organ_id)))
+        await self.answer(interaction, self.servise.recruitment_create(
+            'application', self.organ_id, organ_back=(self.organ_id, self.state.get('back')),
+        ))
 
     async def invite_member(self, interaction):
         await self.answer(interaction, self.servise.recruitment_create('invitation', self.user_id))
 
     async def recruitment_send(self, interaction):
-        await self.answer(interaction, self.servise.recruitment_send(self.state['kind'], self.state['target']))
+        async with self._send_lock:
+            if self._sent:
+                return
+            answer = await self.servise.recruitment_send(
+                self.state['kind'], self.state['target'], choice_context=self.state.get('choice_context'),
+                organ_back=self.state.get('organ_back'),
+            )
+            self._sent = True
+            await self.answer(interaction, answer)
+
+    async def recruitment_create_cancel(self, interaction):
+        context = self.state.get('choice_context')
+        if context is not None:
+            return await self.answer(interaction, self.servise.recruitment_choices(self.state['kind'], **context))
+        if self.state.get('organ_back') is not None:
+            organ_id, back = self.state['organ_back']
+            return await self.answer(interaction, self.servise.info(organ_id, back=back))
+        await self.answer(interaction, self.servise.menu())
+
+    async def recruitment_choose(self, interaction):
+        await self.answer(interaction, self.servise.recruitment_choices(self.state['kind']))
+
+    async def recruitment_choice_selected(self, interaction):
+        state = self.state
+        context = {'page': state['page'], 'criteria': state['criteria']}
+        await self.answer(interaction, self.servise.recruitment_create(
+            state['kind'], interaction.data['values'][0], choice_context=context))
+
+    async def recruitment_choices_page(self, interaction):
+        await self.answer(interaction, self.servise.recruitment_choices(
+            self.state['kind'], self.parse_page(interaction.custom_id), self.state['criteria']))
+
+    async def recruitment_choices_search(self, interaction):
+        if self.state['kind'] == 'invitation':
+            from app.ds.modal.user import RecruitmentUserSearchModal
+
+            await interaction.response.send_modal(RecruitmentUserSearchModal(self))
+        else:
+            await interaction.response.send_modal(OrganModal(self, 'recruitment_search_organs', 'Название организации'))
+
+    async def recruitment_choices_reset(self, interaction):
+        await self.answer(interaction, self.servise.recruitment_choices(self.state['kind']))
+
+    async def recruitment_choices_back(self, interaction):
+        kind = self.state['kind']
+        await self.answer(interaction, self.servise.recruitment(kind, 'organization' if kind == 'invitation' else 'outgoing'))
 
     async def recruitment_page(self, interaction):
         await self.answer(interaction, self.servise.recruitment(self.state['kind'], self.state['scope'], self.parse_page(interaction.custom_id)))

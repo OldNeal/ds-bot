@@ -24,10 +24,10 @@ from app.logic.utils import class_decor
 
 @class_decor
 class UserLogic(BaseLogic):
-    async def users(self, page: int, **criteria) -> AnswerUsersBody:
+    async def users(self, page: int, *, without_organ: bool = False, **criteria) -> AnswerUsersBody:
         result = await (
-            self.client.user_search(page=page, per_page=5, **criteria)
-            if criteria else self.client.user_list(page=page, per_page=5)
+            self.client.user_search(page=page, per_page=5, without_organ=without_organ, **criteria)
+            if criteria else self.client.user_list(page=page, per_page=5, without_organ=without_organ)
         )
         if isinstance(result, BaseExceptionResponse):
             raise CoreError(result.message, status_code=result.status_code)
