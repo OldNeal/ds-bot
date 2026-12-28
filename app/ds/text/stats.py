@@ -58,6 +58,7 @@ def number(value: float) -> str:
 
 class StatsText(BaseText):
     leaderboards = '🏆 Выберите рейтинг'
+    sequences = '🧪 Выберите последовательность'
 
     @classmethod
     def all(cls, data):
@@ -122,3 +123,11 @@ class StatsText(BaseText):
         if not count:
             return f'❌ По запросу «{query}» ничего не найдено'
         return f'🔎 По запросу «{query}» найдено путей: {count} · Страница {page + 1}/{max_page}'
+
+    @classmethod
+    def sequence_beyonders(cls, sequence, data):
+        label = 'Великие Древние' if sequence == -1 else f'Последовательность {sequence}'
+        description = f'🧪 Потусторонних: {data.count}'
+        if not data.beyonders:
+            description += '\nПотусторонних на этой последовательности пока нет.'
+        return Embed(title=f'📊 {label}', description=description, color=cls.old_neal_color())

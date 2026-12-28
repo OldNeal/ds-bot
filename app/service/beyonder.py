@@ -261,6 +261,11 @@ class BeyonderService(BotService):
         return await self.list(path.path_id, user_id, None, 0)
 
     async def list(self, path_id, source_user_id, wiki_context, page) -> Answer:
+        if path_id is None and wiki_context and wiki_context[0] == 'stats_sequence':
+            from app.service.stats import StatsService
+
+            service = StatsService(self.user, self.guild, user_id=self.logic.user_id, request_id=self.request_id)
+            return await service.sequence_beyonders(page=page, **wiki_context[1])
         data = await self.logic.list(path_id, page)
         max_page = max(1, data.page.max if data.page else 1)
         page = data.page.number if data.page else 0

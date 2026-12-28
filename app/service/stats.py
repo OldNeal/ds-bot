@@ -25,6 +25,23 @@ class StatsService(BotService):
         data = await self.logic.leaderboard(kind)
         return Answer(embed=self.text.leaderboard(kind, data), view=self.IKB.leaderboard(), ephemeral=True)
 
+    def sequences(self):
+        return Answer(content=self.text.sequences, view=self.IKB.sequences(), ephemeral=True)
+
+    async def sequence_beyonders(self, sequence, page=0):
+        data = await self.logic.sequence_beyonders(sequence, page)
+        page = data.page.number
+        max_page = max(1, data.page.max)
+        return Answer(embed=self.text.sequence_beyonders(sequence, data),
+                      view=self.IKB.sequence_beyonders(sequence, data.beyonders, page, max_page), ephemeral=True)
+
+    async def beyonder_card(self, user_id, sequence, page):
+        from app.service.beyonder import BeyonderService
+
+        service = BeyonderService(self.user, self.guild, user_id=self.logic.user_id, request_id=self.request_id)
+        context = (None, None, ('stats_sequence', {'sequence': sequence}), page)
+        return await service.info(user_id, context)
+
     async def paths(self, value, page=0):
         data = await self.logic.search_path(value, page=page)
         page = data.page.number if data.page else 0

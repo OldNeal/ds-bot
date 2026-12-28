@@ -1583,6 +1583,16 @@ async def get_group(result: schemas.AnswerGroupInfo | schemas.BaseExceptionRespo
 
 
 
+@client.get("/stats/beyonders/{sequence}", response_map={200: schemas.AnswerSequenceBeyonders, 400: schemas.BaseExceptionResponse, 403: schemas.BaseExceptionResponse, 475: schemas.BaseExceptionResponse, 500: schemas.BaseExceptionResponse})
+async def stats_sequence_beyonders(
+    result: schemas.AnswerSequenceBeyonders | schemas.BaseExceptionResponse,
+    sequence: int,
+    page: int = 0,
+    per_page: int = 5,
+) -> schemas.AnswerSequenceBeyonders | schemas.BaseExceptionResponse:
+    return result
+
+
 @client.get("/stats/all", response_map={200: schemas.AnswerAllStats, 403: schemas.BaseExceptionResponse, 422: schemas.HTTPValidationError, 432: schemas.BaseExceptionResponse, 500: schemas.BaseExceptionResponse})
 
 async def stats_all(result: schemas.AnswerAllStats | schemas.BaseExceptionResponse | schemas.HTTPValidationError) -> schemas.AnswerAllStats | schemas.BaseExceptionResponse | schemas.HTTPValidationError:

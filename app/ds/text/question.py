@@ -52,6 +52,7 @@ class QuestionText(BaseText):
     def limits(cls, data):
         return cls.panel('⚡ Лимиты ответов', (
             f'Использовано: **{data.used} из {data.limit}**\nОсталось: **{data.remaining}**\n\n'
+            f'Награда за правильный ответ: **{data.correct_answer_reward} очков активности**.\n\n'
             'Лимит обновляется каждый день.'
         ))
 
