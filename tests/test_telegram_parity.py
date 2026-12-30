@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
-from app.core.schemas import Question, QuestionAnswer, SettingGroupValidate, SettingParametrValidate
+from app.core.schemas import AnswerQuestionLimit, Question, QuestionAnswer, SettingGroupValidate, SettingParametrValidate
 from app.ds.modal.settings import ScopeGroupModal, ScopeJsonModal
 from app.ds.text.duration import duration_info
 from app.ds.view.question import QuestionView
@@ -115,7 +115,7 @@ class DiscordParityTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_cards_share_color_and_escape_custom_text(self):
         from app.ds.text.base import BaseText
-        self.service.logic.limits = AsyncMock(return_value=N(used=2, remaining=3, limit=5))
+        self.service.logic.limits = AsyncMock(return_value=AnswerQuestionLimit(used=2, remaining=3, limit=5))
         self.question.body = '**скрыто**'
         quiz = await self.service.start()
         self.assertIn(r'\*\*скрыто\*\*', quiz.embed.description)

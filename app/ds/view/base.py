@@ -12,6 +12,8 @@ if TYPE_CHECKING:
     from app.service.base import BaseService
 
 class BaseView(View):
+    clear_attachments_on_answer = False
+
     def __init__(self, service_cls: type[BaseService], ds_id: int, is_author_check: bool = True, **kwargs):
         super().__init__(timeout=None, disable_on_timeout=False)
         self.service_cls = service_cls
@@ -97,6 +99,7 @@ class BaseView(View):
             content=answer.content,
             embed=answer.embed,
             view=answer.view,
+            **({'attachments': []} if self.clear_attachments_on_answer else {}),
             delete_after=ttl
             )
         return interaction
